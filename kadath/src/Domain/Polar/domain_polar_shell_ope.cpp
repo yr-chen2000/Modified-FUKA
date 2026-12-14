@@ -119,7 +119,7 @@ Val_domain Domain_polar_shell::div_xp1 (const Val_domain& so) const {
 }
 
 double Domain_polar_shell::integrale (const Val_domain& so) const {
-  double res = 0 ;
+  long double res = 0 ;  // extended-precision accumulation of the moment table
   Val_domain integrant (mult_r(so)) ;
   integrant.get_coef() ;
   Array<double> cf (integrant.get_coef()) ;
@@ -185,4 +185,72 @@ double Domain_polar_shell::integrale (const Val_domain& so) const {
 double Domain_polar_shell::integ_volume (const Val_domain& so) const {
   return integrale(so) ;
 }
+
+// Meridional-plane integral Int f r dr dtheta: same spectral moment tables
+// as integrale, with the plane measure f * r * (dr/dxi) (no extra r, no
+// sin(theta)). Needed by the 2D-Poisson monopole (GRV2 lambda) condition.
+double Domain_polar_shell::integ_plane (const Val_domain& so) const {
+  if (so.check_if_zero())
+    return 0 ;
+  Val_domain integrant (mult_r(so)*alpha) ;
+  integrant.coef() ;
+  integrant.get_coef() ;
+
+  long double res = 0 ;  // extended-precision accumulation of the moment table
+  Array<double> cf (integrant.get_coef()) ;
+
+  int baset = (*integrant.get_base().bases_1d[1]) (0) ;
+  switch (baset) {
+    case COS_ODD :
+	break ;
+    case SIN_EVEN :
+	break ;
+    case COS_EVEN : {
+	// Only m=0 :
+	double facttheta = M_PI ;
+	int baser = (*integrant.get_base().bases_1d[0]) (0) ;
+	switch (baser) {
+	      case CHEB : {
+		    for (int i=0 ; i<nbr_coefs(0) ; i+=2)
+			res += facttheta * (1./double(i+1) - 1./double(i-1)) *cf(i,0) ;
+		    break ;
+		    }
+	      case LEG : {
+		   res += facttheta*2*cf(0,0) ;
+		   break ;
+		  }
+	      default :
+		  cerr << "Case not yet implemented in Domain_polar_shell::integ_plane" << endl ;
+		  abort() ;
+	}
+	break ;
+    }
+    case SIN_ODD : {
+	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
+	    double facttheta = 2./double(2*j+1) ;
+	    int baser = (*integrant.get_base().bases_1d[0]) (0) ;
+	  switch (baser) {
+	      case CHEB : {
+		    for (int i=0 ; i<nbr_coefs(0) ; i+=2)
+			res += facttheta * (1./double(i+1) - 1./double(i-1)) *cf(i,j) ;
+		    break ;
+		    }
+	      case LEG : {
+		   res += facttheta*2*cf(0,j) ;
+		   break ;
+		  }
+	      default :
+		  cerr << "Case not yet implemented in Domain_polar_shell::integ_plane" << endl ;
+		  abort() ;
+	    }
+      }
+      break ;
+    }
+    default :
+      cerr << "Case not yet implemented in Domain_polar_shell::integ_plane" << endl ;
+      abort() ;
+  }
+  return res ;
+}
+
 }

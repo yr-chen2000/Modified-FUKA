@@ -23,7 +23,7 @@
 
 using namespace Kadath::Margherita;
 
-// storage for static members
+// storage for static members (Cold_PWPoly)
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::k_tab;
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::gamma_tab;
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::rho_tab;
@@ -34,3 +34,16 @@ int Cold_PWPoly::num_pieces = 1;
 
 double Cold_PWPoly::rhomin;
 double Cold_PWPoly::rhomax;
+
+// storage for static members (Cold_MITBag)
+double Cold_MITBag::Bag;
+double Cold_MITBag::K;
+double Cold_MITBag::rhomin;
+double Cold_MITBag::hmin;
+bool Cold_MITBag::linear = false;
+double Cold_MITBag::cs2;
+double Cold_MITBag::e_surface;
+bool Cold_MITBag::zm = false;
+double Cold_MITBag::lambda2;
+double Cold_MITBag::zm_a;
+double Cold_MITBag::zm_xs;

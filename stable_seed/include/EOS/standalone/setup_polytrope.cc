@@ -26,19 +26,18 @@
  * Revised in May 2021 by Samuel D. Tootle
  * <tootle@itp.uni-frankfurt.de>
  *
- * -revision <28.May.21>
+ * -revision <28.May.21> 
  *  Updated to be purely standalone
  *
  * We do things here as in Whisky_Exp
  * (See Takami et al. https://arxiv.org/pdf/1412.3240v2.pdf)
  * (also see Read et al. https://arxiv.org/pdf/0812.2163v1.pdf)
  ********************************/
-#pragma once
+
 #define PWPOLY_SETUP
 
 #include "cold_pwpoly.hh"
 #include "cold_pwpoly_implementation.hh"
-#include "EOS_parfile_parser.hpp"
 
 #include "Margherita_EOS.h"
 #include "margherita.hh"
@@ -49,31 +48,91 @@
 namespace Kadath {
 namespace Margherita {
 
-// From a parsed polytrope file, populate the Margherita
-// piecewise polytrope implementation
-inline void populate_Margherita_polytrope(std::string polytrope_file) {
-  using namespace Kadath::FUKA_EOS;
-  parse_polytrope_file parser;
-  parser(polytrope_file);
-  Cold_PWPoly::num_pieces = parser.num_pieces;
-  Cold_PWPoly::rhomin = parser.rhomin;
-  Cold_PWPoly::rhomax = parser.rhomax;
-  Cold_PWPoly::k_tab[0] = parser.K0;
-  Cold_PWPoly::P_tab[0] = parser.Pmin;
-  for (int i = 0; i < Cold_PWPoly::num_pieces; ++i) {
-    Cold_PWPoly::gamma_tab[i] = parser.gamma_tab[i];
-    Cold_PWPoly::rho_tab[i] = parser.rho_tab[i];
+inline std::string read_polytrope(std::string fname) {
+  std::ifstream f(fname);
+
+  if(!f.is_open()){
+    std::cerr << "File: " << fname << " cannot be opened\n";
+    std::_Exit(EXIT_FAILURE);
   }
+  
+  //string descriptor to ignore  
+  std::string descr;
+
+  //lambda to ignore leading comments and blank lines 
+  //up to the next value to extract
+  auto skip_comments = [&]() {
+    auto peek_c = f.peek();
+    while(peek_c == '#' || peek_c == '\n') {
+      std::getline(f, descr, '\n');
+      peek_c = f.peek();
+    }
+  };
+  
+  auto skip_and_grab =  [&](auto& val) {
+    skip_comments();  
+    f >> descr >> val;
+  };    
+  
+  skip_and_grab(Cold_PWPoly::num_pieces);
+  assert(Cold_PWPoly::num_pieces <= Cold_PWPoly::max_num_pieces);
+  
+  skip_and_grab(Cold_PWPoly::rhomin);
+  skip_and_grab(Cold_PWPoly::rhomax);
+  skip_and_grab(Cold_PWPoly::k_tab[0]);
+  skip_and_grab(Cold_PWPoly::P_tab[0]);
+
+  auto read_tab = [&](auto& ary) {
+    skip_comments();
+    f >> descr;
+    //Can't use foreach since array is static length
+    for(int i = 0; i < Cold_PWPoly::num_pieces; ++i){
+      if(!(f >> ary[i])) {
+        std::cerr << "Not enough vars in " << descr 
+                  << " for " << Cold_PWPoly::num_pieces << "pieces.\n";
+        std::_Exit(EXIT_FAILURE);
+      }
+    }
+  };
+
+  read_tab(Cold_PWPoly::gamma_tab);
+  read_tab(Cold_PWPoly::rho_tab);
+	
+	std::string units;
+  skip_and_grab(units);
+	return units;
 }
 
 inline void Margherita_setup_polytrope(std::string polytrope_file) {
   using namespace Margherita_constants;
-  populate_Margherita_polytrope(polytrope_file);
+  auto Units = read_polytrope(polytrope_file);
+	const double gam0m1 = Cold_PWPoly::gamma_tab[0] - 1.0;
+	double rho_unit = 1.;
+	double K_unit = 1.;
+
+	if (Units != "geometrised") {
+    if (Units == "cgs") {
+      rho_unit = 1.0 * RHOGF ;
+      K_unit = pow(INVRHOGF, gam0m1) / c2_cgs;
+    } else {
+      if (Units == "cgs_cgs_over_c2") {
+        rho_unit = 1.0 * RHOGF;
+        K_unit = pow(INVRHOGF, gam0m1);
+      } else {
+        std::cerr << "Unit system, " << Units << ", not recognised!\n";
+			  std::_Exit(EXIT_FAILURE);
+      }
+    }
+  }
 
   //eps_tab == continuity coefficients on the bounds between
   //pieces.  The first is always 0.
   Cold_PWPoly::eps_tab[0] = 0.0;
-  Cold_PWPoly::h_tab[0] = 1.;
+
+  //Unit conversion
+  Cold_PWPoly::k_tab[0] *= K_unit;
+  for (int i = 0; i < Cold_PWPoly::num_pieces; ++i)
+    Cold_PWPoly::rho_tab[i] = rho_unit * Cold_PWPoly::rho_tab[i];
 
   // Setup piecewise polytrope
   for (int i = 1; i < Cold_PWPoly::num_pieces; ++i) {
@@ -100,9 +159,9 @@ inline void Margherita_setup_polytrope(std::string polytrope_file) {
         Cold_PWPoly::k_tab[i] *
         pow(Cold_PWPoly::rho_tab[i], Cold_PWPoly::gamma_tab[i]);
 
-    double eps = Cold_PWPoly::eps_tab[i] +
+    double eps = Cold_PWPoly::eps_tab[i] + 
         Cold_PWPoly::P_tab[i] / Cold_PWPoly::rho_tab[i] / gam_im1;
-
+    
     Cold_PWPoly::h_tab[i] = 1. + eps + Cold_PWPoly::P_tab[i] / Cold_PWPoly::rho_tab[i];
   }
   #ifdef DEBUG

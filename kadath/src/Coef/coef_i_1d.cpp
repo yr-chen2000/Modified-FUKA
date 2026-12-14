@@ -26,6 +26,7 @@
 #include <unordered_map>
 #include <tuple>
 
+#include "sin_tables.hpp"
 namespace Kadath {
 // fftw3 computes optimal algorithm once
 // then we store it both in a map for later use
@@ -78,7 +79,7 @@ void coef_i_1d_cheb (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		tab.set(i) = fp+fm ;
 		tab.set(nbr-i-1) = fp -fm ;
 	}
@@ -119,7 +120,7 @@ void coef_i_1d_cheb_even (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		tab.set(nbr-1-i) = fp+fm ;
 		tab.set(i) = fp -fm ;
 	}
@@ -165,9 +166,9 @@ void coef_i_1d_cheb_odd (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
-		tab.set(nbr-1-i) = (fp+fm)/sin(M_PI*(nbr-1-i)/2/(nbr-1)) ;
-		tab.set(i) = (fp -fm)/sin(M_PI*i/2/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
+		tab.set(nbr-1-i) = (fp+fm)/sin_tab(2, nbr)[nbr-1-i] ;
+		tab.set(i) = (fp -fm)/sin_tab(2, nbr)[i] ;
 	}
 	tab.set(0) = 0 ;
 	tab.set(nbr-1) = tab_auxi[0] + fmoins0 ;
@@ -268,7 +269,7 @@ void coef_i_1d_cos (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		tab.set(i) = fp+fm ;
 		tab.set(nbr-i-1) = fp -fm ;
 	}
@@ -297,7 +298,7 @@ void coef_i_1d_sin (Array<double>& tab) {
 	fftw_execute(p) ;
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
-		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i]) ;
 		tab.set(i) = fp+fm ;
 		tab.set(nbr-i-1) = fp -fm ;
@@ -337,7 +338,7 @@ void coef_i_1d_cos_even (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		tab.set(i) = fp+fm ;
 		tab.set(nbr-i-1) = fp -fm ;
 	}
@@ -384,9 +385,9 @@ void coef_i_1d_cos_odd (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
-		tab.set(i) = (fp+fm)/sin(M_PI*(nbr-1-i)/2/(nbr-1)) ;
-		tab.set(nbr-i-1) = (fp -fm)/sin(M_PI*i/2/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
+		tab.set(i) = (fp+fm)/sin_tab(2, nbr)[nbr-1-i] ;
+		tab.set(nbr-i-1) = (fp -fm)/sin_tab(2, nbr)[i] ;
 	}
 	tab.set(0) = tab_auxi[0] + fmoins0 ;
 	tab.set(nbr-1) = 0 ;
@@ -415,7 +416,7 @@ void coef_i_1d_sin_even (Array<double>& tab) {
 	fftw_execute(p) ;
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
-		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
+		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
 		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i]) ;
 		tab.set(i) = fp+fm ;
 		tab.set(nbr-i-1) = fp -fm ;
@@ -462,9 +463,9 @@ void coef_i_1d_sin_odd (Array<double>& tab) {
 
 	for (int i=1 ; i<(nbr-1)/2 ; i++) {
 		double fp = 0.5*(tab_auxi[i]+tab_auxi[nbr-1-i]) ;
-		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin(M_PI*i/(nbr-1)) ;
-		tab.set(i) = (fp+fm)/sin(M_PI*i/2/(nbr-1)) ;
-		tab.set(nbr-i-1) = (fp -fm)/sin(M_PI*(nbr-1-i)/2/(nbr-1)) ;
+		double fm = 0.5*(tab_auxi[i]-tab_auxi[nbr-1-i])/sin_tab(0, nbr)[i] ;
+		tab.set(i) = (fp+fm)/sin_tab(2, nbr)[i] ;
+		tab.set(nbr-i-1) = (fp -fm)/sin_tab(2, nbr)[nbr-1-i] ;
 	}
 	tab.set(0) = 0 ;
 	tab.set(nbr-1) = tab_auxi[0] - fmoins0 ;

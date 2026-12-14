@@ -104,7 +104,6 @@ class Domain_polar_shell_inner_adapted : public Domain {
   */
   Domain_polar_shell_inner_adapted (const Space& sp, int num, int ttype, const Val_domain& rin, double rout, const Point& cr, const Dim_array& nbr) ;
   Domain_polar_shell_inner_adapted (const Domain_polar_shell_inner_adapted & so) ; ///< Copy constructor.
-  Domain_polar_shell_inner_adapted (const Space& sp, const Domain_polar_shell_inner_adapted & so) ; ///< Copy constructor. New space
   /**
   * Constructor from a file
   * @param sp [input] : the associated \c Space.
@@ -181,10 +180,12 @@ class Domain_polar_shell_inner_adapted : public Domain {
      virtual Val_domain laplacian (const Val_domain&, int) const ;
      virtual Val_domain laplacian2 (const Val_domain&, int) const ;
      virtual Val_domain der_r (const Val_domain&) const ;
-     virtual Val_domain dt (const Val_domain&) const ; 
      virtual double integrale (const Val_domain&) const ;
      virtual double integ_volume (const Val_domain&) const ;
-     virtual double integ (const Val_domain& so, int bound) const;
+     virtual double integ_plane (const Val_domain&) const ;
+     double integ_plane_raw (const Val_domain&) const ;
+     virtual Term_eq integ_plane_term_eq (const Term_eq&) const ;
+     virtual Term_eq integ_volume_term_eq (const Term_eq&) const ;
 
 
      virtual double val_boundary (int, const Val_domain&, const Index&) const ;
@@ -233,7 +234,6 @@ class Domain_polar_shell_inner_adapted : public Domain {
      virtual Term_eq integ_term_eq (const Term_eq&, int) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -387,7 +387,6 @@ class Domain_polar_shell_outer_adapted : public Domain {
   */
   Domain_polar_shell_outer_adapted (const Space& sp, int num, int ttype, double rin, const Val_domain& rout, const Point& cr, const Dim_array& nbr) ;
   Domain_polar_shell_outer_adapted (const Domain_polar_shell_outer_adapted & so) ; ///< Copy constructor.
-  Domain_polar_shell_outer_adapted (const Space& sp, const Domain_polar_shell_outer_adapted & so) ; ///< Copy constructor, new space.
  /**
   * Constructor from a file
   * @param sp [input] : the associated \c Space.
@@ -470,9 +469,12 @@ class Domain_polar_shell_outer_adapted : public Domain {
      virtual Val_domain laplacian (const Val_domain&, int) const ;
      virtual Val_domain laplacian2 (const Val_domain&, int) const ;
      virtual Val_domain der_r (const Val_domain&) const ;
-     virtual Val_domain dt (const Val_domain&) const ; 
      virtual double integrale (const Val_domain&) const ;
      virtual double integ_volume (const Val_domain&) const ;
+     virtual double integ_plane (const Val_domain&) const ;
+     double integ_plane_raw (const Val_domain&) const ;
+     virtual Term_eq integ_plane_term_eq (const Term_eq&) const ;
+     virtual Term_eq integ_volume_term_eq (const Term_eq&) const ;
 
     /**
       * Computes the flat gradient of a field, in orthonormal spherical coordinates.
@@ -519,7 +521,6 @@ class Domain_polar_shell_outer_adapted : public Domain {
      virtual Val_domain der_normal (const Val_domain&, int) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -606,7 +607,6 @@ public:
  */
 class Space_polar_adapted : public Space {
   private:
-  int n_shells;
   
   public:
   int ADAPTED_OUTER;
@@ -620,7 +620,25 @@ class Space_polar_adapted : public Space {
 	* @param bounds [input] : radii of the various shells (and also determines the total number of domains).
 	*/
 	Space_polar_adapted (int ttype, const Point& cr, const Dim_array& nbr, const Array<double>& bounds) ;
-     Space_polar_adapted (const Space_polar_adapted& sp) ; ///< Constructor from a file
+	/**
+     	* Constructor giving the compactified domain its own resolution.
+	*
+	* Every domain already stores its own \c nbr_points / \c nbr_coefs and the
+	* \c FILE* constructor reads them back per domain, so a non-uniform grid
+	* round-trips through \c save and load unchanged; only this forward
+	* constructor used to force one \c Dim_array on all of them.  Raising the
+	* radial order of the compactified domain alone targets the far field
+	* without paying for extra modes everywhere.  The ANGULAR size must stay
+	* equal to \c nbr(1): interface matching is imposed on the angular
+	* coefficients at the boundary, so both sides have to span the same
+	* angular space.
+     	* @param ttype [input] : the type of basis.
+	* @param cr [input] : absolute coordinates of the center.
+	* @param nbr [input] : number of points in every domain but the last.
+	* @param bounds [input] : radii of the various shells (and also determines the total number of domains).
+	* @param nbr_ced [input] : number of points in the compactified domain.
+	*/
+	Space_polar_adapted (int ttype, const Point& cr, const Dim_array& nbr, const Array<double>& bounds, const Dim_array& nbr_ced) ;
 	Space_polar_adapted (FILE*) ; ///< Constructor from a file
 	virtual ~Space_polar_adapted() ; ///< Destructor
 	virtual void save(FILE*) const ;
@@ -657,7 +675,6 @@ class Space_polar_adapted : public Space {
 	* @param pused : pointer on the indexes of the components to be considered. Not used of nused = -1 .
 	*/
 	void add_eq_matter (System_of_eqs& syst, const char* eq, const char* rac, const char* rac_der, int nused=-1, Array<int>** pused=0x0) const ;
-     void add_eq_int_inf (System_of_eqs& sys, const char* nom);
      void add_eq_int_volume (System_of_eqs& syst, int nz, const char* eq) ;
 } ;
 }

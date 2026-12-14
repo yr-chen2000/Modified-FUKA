@@ -87,22 +87,6 @@ Domain_polar_shell_outer_adapted::Domain_polar_shell_outer_adapted (const Domain
 }
 
 // Constructor by copy
-Domain_polar_shell_outer_adapted::Domain_polar_shell_outer_adapted (const Space& sp, const Domain_polar_shell_outer_adapted& so) : 
-	Domain(so, true), sp(sp),
-		  inner_radius (so.inner_radius), center(so.center) {
-
-  outer_radius = new Val_domain (this, *so.outer_radius) ;
-  outer_radius_term_eq = 0x0 ;
-  rad_term_eq = 0x0 ;
-  der_rad_term_eq = 0x0 ;
-  dt_rad_term_eq = 0x0 ;
-  normal_spher = 0x0 ;
-  normal_cart = 0x0 ;
-  
-  do_coloc() ;
-  outer_radius->coef();
-}
-
 Domain_polar_shell_outer_adapted::Domain_polar_shell_outer_adapted (const Space& sss, int num, FILE* fd) : Domain(num, fd), sp(sss), center(fd) {
 	fread_be (&inner_radius, sizeof(double), 1, fd) ;
         outer_radius = new Val_domain(this, fd) ;
@@ -171,8 +155,7 @@ void Domain_polar_shell_outer_adapted::del_deriv() const {
 
 
 int Domain_polar_shell_outer_adapted::nbr_unknowns_from_adapted() const {
-  int baset = (*outer_radius->get_base().get_base_1d(1)) (0) ;
-  return (is_null_theta_mode (baset, 0, nbr_coefs(1)-1, nbr_coefs(1))) ? nbr_coefs(1)-1 : nbr_coefs(1) ;
+  return nbr_coefs(1) ;
 }
 
 void Domain_polar_shell_outer_adapted::vars_to_terms() const {
@@ -197,10 +180,7 @@ void Domain_polar_shell_outer_adapted::affecte_coef(int& conte, int cc, bool& fo
     found = false ;
     
     
-	 int baset = (*outer_radius->get_base().get_base_1d(1)) (0) ;
 	 for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	     if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	         continue ;
 	      if (conte==cc) {
 		  Index pos_cf (nbr_coefs) ;
 		  pos_cf.set(0) = 0 ;
@@ -230,22 +210,13 @@ void Domain_polar_shell_outer_adapted::xx_to_vars_from_adapted(Val_domain& new_o
     Index pos_cf (nbr_coefs) ;	    
     pos_cf.set(0) = 0 ;
     
-	  int baset = (*outer_radius->get_base().get_base_1d(1)) (0) ;
 	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	      if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	          continue ;
 	    pos_cf.set(1)=  j ;
 	    new_outer_radius.cf->set(pos_cf) -= xx(pos) ; 
 	    pos ++ ;
 	  }
       
-      new_outer_radius.set_base() = outer_radius->get_base() ;
-      // The top coefficient is not an unknown: remove the value it may have in the initial mapping.
-      if (is_null_theta_mode (baset, 0, nbr_coefs(1)-1, nbr_coefs(1))) {
-          outer_radius->coef() ;
-          pos_cf.set(1) = nbr_coefs(1)-1 ;
-          new_outer_radius.cf->set(pos_cf) = -outer_radius->get_coef(pos_cf) ;
-      }
+      new_outer_radius.set_base() = outer_radius->get_base() ;  
 }
 
 void Domain_polar_shell_outer_adapted::update_mapping (const Val_domain& cor) {
@@ -313,10 +284,7 @@ void Domain_polar_shell_outer_adapted::xx_to_ders_from_adapted(const Array<doubl
     Index pos_cf (nbr_coefs) ;	    
     pos_cf.set(0) = 0 ;
    
-	  int baset = (*outer_radius->get_base().get_base_1d(1)) (0) ;
 	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	      if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	          continue ;
 	    pos_cf.set(1)=  j ;
 	    auxi.cf->set(pos_cf) = xx(pos) ;
 	    pos ++ ;
@@ -837,7 +805,4 @@ int Domain_polar_shell_outer_adapted::give_place_var (char* p) const {
     return res ;
 }
 
-Val_domain Domain_polar_shell_outer_adapted::dt (const Val_domain& so) const {
-  return (so.der_var(2)) ;
-}
 }

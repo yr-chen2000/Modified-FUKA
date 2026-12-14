@@ -77,7 +77,6 @@ class Space_bhns : public Space {
                               const std::vector<double>& outer_bounds, int nr, const int n_inner_shellsNS = 0);
 
 	Space_bhns (FILE*, bool oldspace = false) ; ///< Constructor from a file
-	Space_bhns (const Space_bhns&);
 
  	virtual ~Space_bhns() ; ///< Destructor
 	virtual void save(FILE*) const ;
@@ -220,7 +219,7 @@ class Space_bhns : public Space {
 	*/
 	void add_eq_int_outer_NS (System_of_eqs& sys, const char* nom) ;
   
-  int const & get_n_shells_outer() const { return n_shells_outer; }
+  const int get_n_shells_outer() const { return n_shells_outer; }
 } ;
 }
 #endif

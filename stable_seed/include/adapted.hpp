@@ -27,6 +27,9 @@
 #include <vector>
 
 namespace Kadath {
+/// KADATH_SURF_MCUT: the adapted shells' surface unknowns keep only the phi modes m <= this (default: all)
+int surf_mcut() ;
+
 
 /**
 * Class for a spherical-like domain, having a symmetry with respect to the plane \f$ z=0 \f$.
@@ -110,7 +113,6 @@ class Domain_shell_inner_adapted : public Domain {
   */
   Domain_shell_inner_adapted (const Space& sp, int num, int ttype, const Val_domain& rin, double rout, const Point& cr, const Dim_array& nbr) ;
   Domain_shell_inner_adapted (const Domain_shell_inner_adapted & so) ; ///< Copy constructor.
-  Domain_shell_inner_adapted (const Space& sp, const Domain_shell_inner_adapted & so) ; ///< Copy constructor. New space
  /**
   * Constructor from a file
   * @param sp [input] : the associated \c Space.
@@ -209,7 +211,6 @@ class Domain_shell_inner_adapted : public Domain {
      virtual Val_domain der_normal (const Val_domain&, int) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -404,6 +405,9 @@ class Domain_shell_outer_adapted : public Domain {
    * Pointer on the \c Term_eq containing the \f$ {\rm d} r / {\rm d} \varphi\f$.
    */
   mutable Term_eq* dp_rad_term_eq ;
+ public:
+  mutable int bc_mcut = -1 ; ///< > -1: a boundary condition being exported keeps only the phi modes m <= bc_mcut (Eq_bc::mcut)
+ protected:
 
   Point center ; ///< Absolute coordinates of the center.
 
@@ -431,7 +435,6 @@ class Domain_shell_outer_adapted : public Domain {
   */
   Domain_shell_outer_adapted (const Space& sp, int num, int ttype, double rin, const Val_domain& rout, const Point& cr, const Dim_array& nbr) ;
   Domain_shell_outer_adapted (const Domain_shell_outer_adapted & so) ; ///< Copy constructor.
-  Domain_shell_outer_adapted (const Space& sp, const Domain_shell_outer_adapted & so) ; ///< Copy constructor, new space.
  /**
   * Constructor from a file
   * @param sp [input] : the associated \c Space.
@@ -526,7 +529,6 @@ class Domain_shell_outer_adapted : public Domain {
      virtual Val_domain der_normal (const Val_domain&, int) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -682,7 +684,6 @@ class Space_spheric_adapted : public Space {
 	Space_spheric_adapted (int ttype, const Point& cr, const Dim_array& nbr, const Array<double>& bounds) ;
      Space_spheric_adapted (int ttype, const Point& cr, const Dim_array& nbr, const std::vector<double>& bounds) ;
 	Space_spheric_adapted (FILE*) ; ///< Constructor from a file
-     Space_spheric_adapted (Space_spheric_adapted const &) ;
 	virtual ~Space_spheric_adapted() ; ///< Destructor
 	virtual void save(FILE*) const ;
 

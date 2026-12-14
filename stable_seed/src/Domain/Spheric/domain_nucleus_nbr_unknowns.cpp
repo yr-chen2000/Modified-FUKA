@@ -35,10 +35,9 @@ int Domain_nucleus::nbr_unknowns_val_domain_vr (const Val_domain& so) const {
 			indic = false ;
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1]) (pos(2)) ;
-		if (is_null_theta_mode (baset, pos(2)/2, pos(1), nbr_coefs(1)))
-			indic = false ;
 		switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (pos(1)>=nbr_coefs(1)-drop_cos_even_nyquist_n())) indic = false ;
 						if ((pos(1)==0) && (pos(2)!=0))
 							indic = false ;
 						break ;
@@ -104,8 +103,6 @@ int Domain_nucleus::nbr_unknowns_val_domain_vt (const Val_domain& so) const {
 			indic = false ;
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1]) (pos(2)) ;
-		if (is_null_theta_mode (baset, pos(2)/2, pos(1), nbr_coefs(1)))
-			indic = false ;
 		switch (baset) {
 					case SIN_EVEN:
 						if ((pos(1)==nbr_coefs(1)-1) || (pos(1)==0))
@@ -177,10 +174,9 @@ int Domain_nucleus::nbr_unknowns_val_domain_vp (const Val_domain& so) const {
 			indic = false ;
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1]) (pos(2)) ;
-		if (is_null_theta_mode (baset, pos(2)/2, pos(1), nbr_coefs(1)))
-			indic = false ;
 		switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (pos(1)>=nbr_coefs(1)-drop_cos_even_nyquist_n())) indic = false ;
 						if ((pos(2)>3) && (pos(1)==0))
 						  indic = false ;
 						break ;
@@ -257,11 +253,10 @@ int Domain_nucleus::nbr_unknowns_val_domain (const Val_domain& so, int mlim, int
 			indic = false ;
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1]) (pos(2)) ;
-		if (is_null_theta_mode (baset, pos(2)/2, pos(1), nbr_coefs(1)))
-			indic = false ;
 		int lquant ;
 		switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (pos(1)>=nbr_coefs(1)-drop_cos_even_nyquist_n())) indic = false ;
 						if ((pos(1)==0) && (pos(2)>=kmin))
 							indic = false ;
 						lquant = 2*pos(1) ;

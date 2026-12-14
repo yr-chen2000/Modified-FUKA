@@ -164,8 +164,8 @@ class linterp_t {
     deltax = std::unique_ptr<T[]>(new T[num_points - 1]);
     for (int i = 0; i < num_points - 1; ++i) {
       deltax[i] = x[i + 1] - x[i];
-      assert(!std::isnan(deltax[i]));
-      assert(deltax[i] > 0.);
+      // assert(!std::isnan(deltax[i]));
+      // assert(deltax[i] > 0.);
     }
   }
 

@@ -40,11 +40,10 @@ void Domain_shell::affecte_tau_val_domain (Val_domain& so, int mlim, const Array
 			int baset = (*so.get_base().bases_1d[1]) (k) ;
 			for (int j=0 ; j<nbr_coefs(1) ; j++) {
 				pos_cf.set(1) = j ;
-				if (is_null_theta_mode (baset, k/2, j, nbr_coefs(1)))
-					continue ;
 				bool true_tet = true ;
 				switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (j>=nbr_coefs(1)-drop_cos_even_nyquist_n())) true_tet = false ;
 						if ((j==0) && (k>=kmin))
 							true_tet = false ;
 						break ;

@@ -20,12 +20,6 @@
 #ifndef __HEADCPP_HPP_
 #define __HEADCPP_HPP_
 
-#ifdef USE_CXX_STANDARD_17_OR_HIGHER
-#define CXX_17_ATTRIBUTES(...) [[__VA_ARGS__]]
-#else
-#define CXX_17_ATTRIBUTES(...)
-#endif
-
 #include <iomanip>
 #include <iostream>
 #include <fstream>
@@ -37,6 +31,11 @@
 using namespace std ;
 
 namespace Kadath {
+/// KADATH_DROP_COS_EVEN_NYQUIST=1: the highest cos-even theta coefficient of 3-d spherical
+/// domains is no longer a degree of freedom (as already the case for the three other
+/// theta bases); its equations are dropped and the transform zeroes it.
+bool drop_cos_even_nyquist() ;
+int drop_cos_even_nyquist_n() ;   ///< number of dropped cos-even theta modes (0 = feature off)
 
   using std::cos ;
   using std::sin ;

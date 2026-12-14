@@ -25,6 +25,11 @@
 #include "scalar.hpp"
 
 namespace Kadath {
+int surf_mcut() {
+	static const int val = (getenv("KADATH_SURF_MCUT")!=0x0) ? atoi(getenv("KADATH_SURF_MCUT")) : -1 ;
+	return (val<0) ? 1000000 : val ;   // (negative or unset: every mode kept)
+}
+
 void coef_1d (int, Array<double>&) ;
 void coef_i_1d (int, Array<double>&) ;
 int der_1d (int, Array<double>&) ;
@@ -87,24 +92,6 @@ Domain_shell_outer_adapted::Domain_shell_outer_adapted (const Domain_shell_outer
     normal_spher = new Term_eq (*so.normal_spher) ;
   if (so.normal_cart !=0x0)
     normal_cart = new Term_eq (*so.normal_cart) ;
-}
-
-// Constructor by copy
-Domain_shell_outer_adapted::Domain_shell_outer_adapted (const Space& sp, const Domain_shell_outer_adapted& so) : 
-	Domain(so, true), sp(sp),
-		  inner_radius (so.inner_radius), center(so.center) {
-
-  outer_radius = new Val_domain (this, *so.outer_radius) ;
-  outer_radius_term_eq = 0x0 ;
-  rad_term_eq = 0x0 ;
-  der_rad_term_eq = 0x0 ;
-  dt_rad_term_eq = 0x0 ;
-  dp_rad_term_eq = 0x0 ;
-  normal_spher = 0x0 ;
-  normal_cart = 0x0 ;
-  
-  do_coloc() ;
-  outer_radius->coef();
 }
 
 Domain_shell_outer_adapted::Domain_shell_outer_adapted (const Space& sss, int num, FILE* fd) : Domain(num, fd), sp(sss), center(fd) {
@@ -185,9 +172,8 @@ int Domain_shell_outer_adapted::nbr_unknowns_from_adapted() const {
    for (int k=0 ; k<nbr_coefs(2) ; k++)
       if ((k!=1) && (k!=nbr_coefs(2)-1)) {
 	  int mm = (k%2==0) ? int(k/2) : int ((k-1)/2) ;
-	  int jmax = (mm%2==0) ? nbr_coefs(1) : nbr_coefs(1)-1 ;
-	  if (is_null_theta_mode ((*outer_radius->get_base().get_base_1d(1)) (k), mm, jmax-1, nbr_coefs(1)))
-	    jmax -- ;
+	  if (mm > surf_mcut()) continue ;
+	  int jmax = (mm%2==0) ? nbr_coefs(1)-drop_cos_even_nyquist_n() : nbr_coefs(1)-1 ;
 	  int jmin =  (k>=4) ? 1 : 0 ;
 	  for (int j=jmin ; j<jmax ; j++)
 	    res ++ ;
@@ -219,9 +205,8 @@ void Domain_shell_outer_adapted::affecte_coef(int& conte, int cc, bool& found) c
     for (int k=0 ; k<nbr_coefs(2) ; k++)
       if ((k!=1) && (k!=nbr_coefs(2)-1)) {
 	  int mm = (k%2==0) ? int(k/2) : int ((k-1)/2) ;
-	  int jmax = (mm%2==0) ? nbr_coefs(1) : nbr_coefs(1)-1 ;
-	  if (is_null_theta_mode ((*outer_radius->get_base().get_base_1d(1)) (k), mm, jmax-1, nbr_coefs(1)))
-	    jmax -- ;
+	  if (mm > surf_mcut()) continue ;
+	  int jmax = (mm%2==0) ? nbr_coefs(1)-drop_cos_even_nyquist_n() : nbr_coefs(1)-1 ;
 	  int jmin = (k>=4) ? 1 : 0 ;
 	  for (int j=jmin ; j<jmax ; j++) {
 	      if (conte==cc) {
@@ -252,6 +237,12 @@ void Domain_shell_outer_adapted::affecte_coef(int& conte, int cc, bool& found) c
 	outer_radius_term_eq->set_der_t(auxi_scal) ;
       }
       else {
+	// the mapping was last evaluated with a zero radius derivative: nothing to redo
+	// (update() re-derives the mapping and the normals, ~12 ms at res 15, and was
+	// repeated for every Jacobian column of every system on this space)
+	if ((outer_radius_term_eq->der_t != 0x0) && ((*outer_radius_term_eq->der_t)()(num_dom).check_if_zero())
+	    && (rad_term_eq != 0x0) && (rad_term_eq->der_t != 0x0) && ((*rad_term_eq->der_t)()(num_dom).check_if_zero()))
+	  return ;
 	outer_radius_term_eq->set_der_zero() ;
       }
 	update() ;
@@ -269,9 +260,8 @@ void Domain_shell_outer_adapted::xx_to_vars_from_adapted(Val_domain& new_outer_r
       if ((k!=1) && (k!=nbr_coefs(2)-1)) {
 	  pos_cf.set(2) = k ;
 	  int mm = (k%2==0) ? int(k/2) : int ((k-1)/2) ;
-	  int jmax = (mm%2==0) ? nbr_coefs(1) : nbr_coefs(1)-1 ;
-	  if (is_null_theta_mode ((*outer_radius->get_base().get_base_1d(1)) (k), mm, jmax-1, nbr_coefs(1)))
-	    jmax -- ;
+	  if (mm > surf_mcut()) continue ;
+	  int jmax = (mm%2==0) ? nbr_coefs(1)-drop_cos_even_nyquist_n() : nbr_coefs(1)-1 ;
 	  int jmin = (k>=4) ? 1 : 0 ;
 	  for (int j=jmin ; j<jmax ; j++) {
 	    pos_cf.set(1)=  j ;
@@ -292,15 +282,6 @@ void Domain_shell_outer_adapted::xx_to_vars_from_adapted(Val_domain& new_outer_r
       }
 
       new_outer_radius.set_base() = outer_radius->get_base() ;
-      // The top coefficient of the axisymmetric part is not an unknown: remove the value it may have
-      // in the initial mapping.
-      int baset0 = (*outer_radius->get_base().get_base_1d(1)) (0) ;
-      if (is_null_theta_mode (baset0, 0, nbr_coefs(1)-1, nbr_coefs(1))) {
-          outer_radius->coef() ;
-          pos_cf.set(1) = nbr_coefs(1)-1 ;
-          pos_cf.set(2) = 0 ;
-          new_outer_radius.cf->set(pos_cf) = -outer_radius->get_coef(pos_cf) ;
-      }
 }
 
 void Domain_shell_outer_adapted::update_mapping (const Val_domain& cor) {
@@ -372,9 +353,8 @@ void Domain_shell_outer_adapted::xx_to_ders_from_adapted(const Array<double>& xx
       if ((k!=1) && (k!=nbr_coefs(2)-1)) {
 	  pos_cf.set(2) = k ;
 	  int mm = (k%2==0) ? int(k/2) : int ((k-1)/2) ;
-	  int jmax = (mm%2==0) ? nbr_coefs(1) : nbr_coefs(1)-1 ;
-	  if (is_null_theta_mode ((*outer_radius->get_base().get_base_1d(1)) (k), mm, jmax-1, nbr_coefs(1)))
-	    jmax -- ;
+	  if (mm > surf_mcut()) continue ;
+	  int jmax = (mm%2==0) ? nbr_coefs(1)-drop_cos_even_nyquist_n() : nbr_coefs(1)-1 ;
 	  int jmin = (k>=4) ? 1 : 0 ;
 	  for (int j=jmin ; j<jmax ; j++) {
 	    pos_cf.set(1)=  j ;

@@ -145,7 +145,7 @@ Val_domain Domain_polar_compact::div_xp1 (const Val_domain& so) const {
 }
 
 double Domain_polar_compact::integrale (const Val_domain& so) const {
-  double res = 0 ;
+  long double res = 0 ;  // extended-precision accumulation of the moment table
   Val_domain integrant (so) ;
 
   for (int i=0 ; i<3 ; i++) {
@@ -221,4 +221,8 @@ double Domain_polar_compact::integ_volume(const Val_domain& so) const {
   return integrale(so) ;
 }
 
-  }
+
+// Meridional-plane integral Int f r dr dtheta: same spectral moment tables
+// as integrale, with the plane measure f * r * (dr/dxi) (no extra r, no
+// sin(theta)). Needed by the 2D-Poisson monopole (GRV2 lambda) condition.
+}

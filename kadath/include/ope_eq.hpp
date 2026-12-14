@@ -22,8 +22,24 @@
 
 #include "term_eq.hpp"
 #include "memory.hpp"
+#include <vector>
 
 namespace Kadath {
+
+/**
+ * State of the Jacobian column being assembled (set by \c System_of_eqs::do_col_J).
+ * While \c active, the values of all fields are those of the current state and
+ * do not change from one column to the next, and a column can only make the
+ * derivatives non-zero in the domains \c doms (or everywhere when \c all, a
+ * column of a number unknown). \c epoch changes with every assembly.
+ */
+struct Colj_context {
+	static bool active ;
+	static long epoch ;
+	static bool all ;
+	static int doms[3] ;
+	static bool affects (int d) {return all || (d==doms[0]) || (d==doms[1]) || (d==doms[2]) ;}
+} ;
 
 /**
  * Abstract class that describes the various operators that can appear in the equations.
@@ -65,6 +81,13 @@ class Ope_eq : public MemoryMappable {
 		* @return the \c Term_eq containing the result.
 		*/
 		virtual Term_eq action() const = 0;
+		/**
+		* Appends the \c Term_eq referenced by the leaves of this operator tree (the
+		* targets of \c Ope_id, i.e. variables, constants and definition results); a
+		* null pointer marks an operator whose dependencies cannot be listed.
+		* Used to evaluate only part of a system (\c System_of_eqs::sec_member_distributed).
+		*/
+		virtual void collect_targets (std::vector<const Term_eq*>& out) const ;
 } ;
 
 /**
@@ -99,6 +122,7 @@ class Ope_id : public Ope_eq {
 		virtual ~Ope_id() ; ///< Destructor.
 	public:
 		virtual Term_eq action() const ;
+		virtual void collect_targets (std::vector<const Term_eq*>& out) const ;
 } ;
 
 
@@ -1294,6 +1318,12 @@ class Ope_import: public Ope_eq {
 		 * \li in (1,*) the name of the boundary, as seen by the other domains.
 		*/
 		Array<int> others ;
+		// during a Jacobian assembly (Colj_context::active): the imported value, and a
+		// zero tensor per part for the columns that leave that part unchanged
+		mutable long cache_epoch ;
+		mutable Tensor* cache_val ;
+		mutable std::vector<Tensor*> cache_zero ;
+		void clear_cache() const ;
 
 	public:
 		/**

@@ -27,14 +27,23 @@
 #include "name_tools.hpp"
 
 namespace Kadath {
-Space_polar_adapted::Space_polar_adapted (int ttype, const Point& center, const Dim_array& res, const Array<double>& bounds) {
+Space_polar_adapted::Space_polar_adapted (int ttype, const Point& center, const Dim_array& res, const Array<double>& bounds)
+    : Space_polar_adapted (ttype, center, res, bounds, res) {
+}
+
+Space_polar_adapted::Space_polar_adapted (int ttype, const Point& center, const Dim_array& res, const Array<double>& bounds, const Dim_array& res_ced) {
 
     // Verif :
     assert (bounds.get_ndim()== 1) ;
+    // The compactified domain may carry more RADIAL modes than the rest, but
+    // the angular size has to agree: interface matching is imposed on the
+    // angular coefficients at the boundary and both sides must span the same
+    // angular space.
+    assert (res_ced.get_ndim() == res.get_ndim()) ;
+    assert (res_ced(1) == res(1)) ;
 
     ndim = 2 ;
 
-    n_shells = bounds.get_size(0) - 3;
     ADAPTED_OUTER = 1;
     ADAPTED_INNER = 2;
 
@@ -43,55 +52,27 @@ Space_polar_adapted::Space_polar_adapted (int ttype, const Point& center, const 
     type_base = ttype ;
     domains = new Domain* [nbr_domains] ;
 
+    Dim_array res_core(res), res_vac(res);
+    if (const char* v=std::getenv("NS2D_CORE_NR")) {
+      int n=std::atoi(v); if(n<5 || n%2==0) throw std::runtime_error("invalid core radial order");
+      res_core.set(0)=n;
+    }
+    if (const char* v=std::getenv("NS2D_VAC_NR")) {
+      int n=std::atoi(v); if(n<5 || n%2==0) throw std::runtime_error("invalid vacuum radial order");
+      res_vac.set(0)=n;
+    }
     // Nucleus
-    domains[0] = new Domain_polar_nucleus (0, ttype, bounds(0), center, res) ;
+    domains[0] = new Domain_polar_nucleus (0, ttype, bounds(0), center, res_core) ;
     domains[ADAPTED_OUTER] = new Domain_polar_shell_outer_adapted (*this, ADAPTED_OUTER, ttype, bounds(ADAPTED_OUTER-1), bounds(ADAPTED_OUTER), center, res) ;
-    domains[ADAPTED_INNER] = new Domain_polar_shell_inner_adapted (*this, ADAPTED_INNER, ttype, bounds(ADAPTED_OUTER), bounds(ADAPTED_INNER), center, res) ;
+    domains[ADAPTED_INNER] = new Domain_polar_shell_inner_adapted (*this, ADAPTED_INNER, ttype, bounds(ADAPTED_OUTER), bounds(ADAPTED_INNER), center, res_vac) ;
     for (int i=3 ; i<nbr_domains-1 ; i++)
        domains[i] = new Domain_polar_shell(i, ttype, bounds(i-1), bounds(i), center, res) ;
-   domains[nbr_domains-1] = new Domain_polar_compact (nbr_domains-1, ttype, bounds(nbr_domains-2), center, res) ;
+   domains[nbr_domains-1] = new Domain_polar_compact (nbr_domains-1, ttype, bounds(nbr_domains-2), center, res_ced) ;
 
    const Domain_polar_shell_outer_adapted* pshell_outer = dynamic_cast<const Domain_polar_shell_outer_adapted*> (domains[ADAPTED_OUTER]) ;
    pshell_outer->vars_to_terms() ;
    const Domain_polar_shell_inner_adapted* pshell_inner = dynamic_cast<const Domain_polar_shell_inner_adapted*> (domains[ADAPTED_INNER]) ;
    pshell_inner->vars_to_terms() ;
-}
-
-Space_polar_adapted::Space_polar_adapted (const Space_polar_adapted& sp) {
-	// Copy Space values
-  nbr_domains = sp.nbr_domains;
-  ndim = sp.ndim;
-  type_base = sp.type_base;
-
-  ADAPTED_OUTER = 1;
-  ADAPTED_INNER = 2;
-
-  // Initialize Domain array
-  domains = new Domain* [nbr_domains] ;
-
-  // Copy nucleus
-  const Domain_polar_nucleus* d_nuc = dynamic_cast<const Domain_polar_nucleus*> (sp.get_domain(0)) ;
-  domains[0] = new Domain_polar_nucleus(*d_nuc, true);
-
-  const Domain_polar_shell_outer_adapted* pouter = dynamic_cast<const Domain_polar_shell_outer_adapted*> (sp.get_domain(1)) ;
-  domains[1] = new Domain_polar_shell_outer_adapted(*this, *pouter) ;
-  const Domain_polar_shell_inner_adapted* pinner = dynamic_cast<const Domain_polar_shell_inner_adapted*> (sp.get_domain(2)) ;
-  domains[2] = new Domain_polar_shell_inner_adapted(*this, *pinner) ;
-  
-  for (int i=3 ; i<nbr_domains-1 ; i++) {
-    const Domain_polar_shell* d_shell = dynamic_cast<const Domain_polar_shell*> (sp.get_domain(i)) ;
-    domains[i] = new Domain_polar_shell(*d_shell, true) ;
-  }
-	// Compactified
-  const Domain_polar_compact* d_compact = dynamic_cast<const Domain_polar_compact*> (sp.get_domain(nbr_domains-1)) ;
-	domains[nbr_domains-1] = new Domain_polar_compact(*d_compact, true) ;  
-	
-  const Domain_polar_shell_outer_adapted* pouter_1 = dynamic_cast<const Domain_polar_shell_outer_adapted*> (domains[1]) ;
-  pouter_1->vars_to_terms() ;
-  pouter_1->update() ;
-  const Domain_polar_shell_inner_adapted* pinner_1 = dynamic_cast<const Domain_polar_shell_inner_adapted*> (domains[2]) ;
-  pinner_1->vars_to_terms() ;
-  pinner_1->update() ;
 }
 
 Space_polar_adapted::Space_polar_adapted (FILE* fd) {

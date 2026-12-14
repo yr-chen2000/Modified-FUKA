@@ -125,7 +125,7 @@ Val_domain Domain_polar_nucleus::dt (const Val_domain& so) const {
 }
 
 double Domain_polar_nucleus::integrale (const Val_domain& so) const {
-  double res = 0 ;
+  long double res = 0 ;  // extended-precision accumulation of the moment table
   Val_domain integrant (mult_r(mult_r(mult_sin_theta(so)))*alpha) ;
   integrant.get_coef() ;
   Array<double> cf (integrant.get_coef()) ;
@@ -225,6 +225,114 @@ double Domain_polar_nucleus::integrale (const Val_domain& so) const {
 
 double Domain_polar_nucleus::integ_volume (const Val_domain& so) const {
   return integrale(so) ;
+}
+
+
+// Meridional-plane integral Int f r dr dtheta: same spectral moment tables
+// as integrale, with the plane measure f * r * (dr/dxi) (no extra r, no
+// sin(theta)). Needed by the 2D-Poisson monopole (GRV2 lambda) condition.
+double Domain_polar_nucleus::integ_plane (const Val_domain& so) const {
+  if (so.check_if_zero())
+    return 0 ;
+  Val_domain integrant (mult_r(so)*alpha) ;
+  integrant.coef() ;
+  integrant.get_coef() ;
+
+  long double res = 0 ;  // extended-precision accumulation of the moment table
+  Array<double> cf (integrant.get_coef()) ;
+
+  int baset = (*integrant.get_base().bases_1d[1]) (0) ;
+  switch (baset) {
+    case COS_ODD :
+	break ;
+    case SIN_EVEN :
+	break ;
+    case COS_EVEN : {
+	// Only m=0 :
+	double facttheta = M_PI ;
+	int baser = (*integrant.get_base().bases_1d[0]) (0) ;
+	switch (baser) {
+	      case CHEB_EVEN : {
+		    for (int i=0 ; i<nbr_coefs(0) ; i++)
+			res += -facttheta / (4*i*i-1)*cf(i,0) ;
+		    break ;
+		    }
+	      case CHEB_ODD : {
+		    res += facttheta/2. * cf(0,0);
+		    int signe = -1 ;
+		    for (int i=1 ; i<nbr_coefs(0)-1 ; i++) {
+			res += facttheta *(-1. + signe * double(2*i+1))/((2*i+1)*(2*i+1)-1) * cf(i,0) ;
+			signe *= -1 ;
+		    }
+		    break ;
+	      }
+	      case LEG_EVEN : {
+		   res += facttheta*cf(0,0) ;
+		   break ;
+		  }
+	      case LEG_ODD : {
+		      double pm1 = 1 ;
+		      double pp1 = -0.5 ;
+		      for (int i=0 ; i<nbr_coefs(0)-1 ; i++) {
+			      res += facttheta * (pm1 - pp1) / double(4*i+3)*cf(i,0) ;
+			      pm1 = pp1 ;
+			      pp1 *= -double(2*i+3)/double(2*i+4) ;
+		      }
+		      break ;
+	      }
+	      default :
+		  cerr << "Case not yet implemented in Domain_polar_nucleus::integ_plane" << endl ;
+		  abort() ;
+	}
+	break ;
+	}
+    case SIN_ODD : {
+	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
+	    double facttheta = 2./double(2*j+1) ;
+	    int baser = (*integrant.get_base().bases_1d[0]) (0) ;
+	  switch (baser) {
+	      case CHEB_EVEN : {
+		    for (int i=0 ; i<nbr_coefs(0) ; i++) {
+			res += -facttheta / double(4*i*i-1) * cf(i,j) ;
+		    }
+		    break ;
+		    }
+	      case CHEB_ODD : {
+		    res += facttheta/2. * cf(0,j);
+		    int signe = -1 ;
+		    for (int i=1 ; i<nbr_coefs(0)-1 ; i++) {
+			res += facttheta *(-1. + signe * double(2*i+1))/((2*i+1)*(2*i+1)-1) * cf(i,j) ;
+			signe *= -1 ;
+		    }
+		    break ;
+	      }
+	      case LEG_EVEN : {
+		   res += facttheta*cf(0,j) ;
+		   break ;
+		  }
+	      case LEG_ODD : {
+		      double pm1 = 1 ;
+		      double pp1 = -0.5 ;
+		      for (int i=0 ; i<nbr_coefs(0)-1 ; i++) {
+			      res += facttheta * (pm1 - pp1) / double(4*i+3)*cf(i,j) ;
+			      pm1 = pp1 ;
+			      pp1 *= -double(2*i+3)/double(2*i+4) ;
+		      }
+		      break ;
+	      }
+	      default :
+		  cerr << "Case not yet implemented in Domain_polar_nucleus::integ_plane" << endl ;
+		  abort() ;
+	      }
+
+	}
+	break ;
+	}
+    default :
+      cerr << "Case not yet implemented in Domain_polar_nucleus::integ_plane" << endl ;
+      abort() ;
+  }
+  return res ;
 }
 
 }

@@ -74,6 +74,10 @@ inline bool Index::inc (int increm, int var) {
 	if (res) {
 	coord[var] += increm ;
 	for (int i=var ; i<get_ndim()-1 ; i++) {
+		// no carry left (div would give quot 0, rem unchanged): the higher
+		// coordinates are unchanged too (libc div was ~20% of a Jacobian column)
+		if ((coord[i]>=0) && (coord[i]<sizes(i)))
+			break ;
 		div_t division = div(coord[i], sizes(i)) ;
 		coord[i] = division.rem ;
 		coord[i+1] += division.quot ;

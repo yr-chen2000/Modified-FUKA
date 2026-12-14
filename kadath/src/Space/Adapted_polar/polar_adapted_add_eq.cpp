@@ -31,35 +31,6 @@ void Space_polar_adapted::add_eq (System_of_eqs& sys, const char* eq, const char
 	sys.add_eq_inside (sys.get_dom_max(), eq, nused, pused) ;
 }
 
-void Space_polar_adapted::add_eq_int_inf (System_of_eqs& sys, const char* nom) {
-
-	// Check the last domain is of the right type :
-	const Domain_polar_compact* pcomp = dynamic_cast <const Domain_polar_compact*> (domains[nbr_domains-1]) ;
-	if (pcomp==0x0) {
-		cerr << "add_eq_int_inf requires a compactified domain" << endl ;
-		abort() ;
-	}
-	int dom = nbr_domains-1 ;
-    sys.eq_int_list.push_back(std::make_tuple(nom,dom,OUTER_BC));
-	// Get the lhs and rhs
-	char p1[LMAX] ;
-	char p2[LMAX] ;
-	bool indic = sys.is_ope_bin(nom, p1, p2, '=') ;
-	if (!indic) {
-		cerr << "= needed for equations" << endl ;
-		abort() ;
-	}
-	else {
-		// Construction of the equation
-		sys.eq_int[sys.neq_int] = new Eq_int(1) ;
-
-		// Affectation :
-		sys.eq_int[sys.neq_int]->set_part(0, new Ope_sub(&sys, sys.give_ope(dom, p1, OUTER_BC), sys.give_ope(dom, p2, OUTER_BC))) ;
-		sys.neq_int ++ ;
-	}
-	sys.nbr_conditions = -1 ;
-}
-
 void Space_polar_adapted::add_eq_int_volume (System_of_eqs& sys, int nz, const char* nom) {
 
 	// Get the lhs and rhs

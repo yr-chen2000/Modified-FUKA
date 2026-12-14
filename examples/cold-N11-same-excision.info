@@ -1,0 +1,111 @@
+binary
+{
+    com 0
+    comy 0
+    distance 40
+    ecc_omega 0.0077582935214941823
+    global_omega 0.0077030533942354928
+    outer_shells 0
+    q 0.33333333333333337
+    qpig 12.566370614359172
+    res 11
+    rext 80
+    ns1
+    {
+        chi 0
+        decay_limit 20
+        dim 3
+        hc 1.2466358177408985
+        madm 1.3500000000000001
+        mb 1.4843744623695192
+        n_inner_shells 0
+        nc 0.001322618535189751
+        nshells 0
+        omega 0
+        ql_madm 1.3162565212958166
+        qpig 12.566370614359172
+        res 9
+        rin 2.8977843079205323
+        rmid 5.7994800703360161
+        rout 10.744187941718714
+        eosfile SFHosekig.lorene
+        eostype Cold_Table
+        h_cut 0.99859993082911125
+        interpolation_pts 2000
+    }
+    bh2
+    {
+        chi 0
+        decay_limit 20
+        dim 3
+        fixed_lapse 0.43493600011644012
+        mch 4.0499999999999998
+        mirr 4.0499999999999998
+        nshells 0
+        omega 0
+        qpig 12.566370614359172
+        res 9
+        rin 1.6847592475598527
+        rmid 3.3695184951197055
+        rout 10.744187941718714
+        velx 0
+        vely 0
+    }
+}
+fields
+{
+    conf on
+    lapse on
+    logh on
+    phi on
+    shift on
+}
+stages
+{
+    ecc_red off
+    total off
+    total_bc on
+}
+sequence_controls
+{
+    centralized_cos off
+    checkpoint off
+    co_use_shells off
+    corot_binary off
+    delete_shift off
+    fixed_bin_omega off
+    fixed_lapse off
+    fixed_mb off
+    initial_regrid off
+    resolve off
+    sequences on
+    update_initial off
+    use_boosted_co on
+    use_fixed_r off
+    use_pn off
+}
+sequence_settings
+{
+    initial_resolution 9
+    solver_max_iterations 100
+    solver_precision 1e-08
+}
+
+tilted
+{
+    ns
+    {
+        chi 0.022045407685048604
+        theta_deg 47.12401133336428
+        phi_deg 21.80140948635181
+    }
+    bh
+    {
+        chi 0.05971599450733446
+        theta_deg 25.273468882702407
+        phi_deg 168.6900675259798
+    }
+    binary_excision_radius 3.3579251378534893
+    vertical_balance on
+    volume_mass on
+}

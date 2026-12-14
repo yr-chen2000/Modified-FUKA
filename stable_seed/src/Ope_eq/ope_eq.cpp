@@ -43,3 +43,10 @@ Ope_eq::~Ope_eq() {
 
 
 }
+
+namespace Kadath {
+void Ope_eq::collect_targets (std::vector<const Term_eq*>& out) const {
+	for (int i=0 ; i<n_ope ; i++)
+		if (parts[i]!=0x0)
+			parts[i]->collect_targets(out) ;
+}}

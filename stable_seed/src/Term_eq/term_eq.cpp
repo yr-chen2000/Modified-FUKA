@@ -150,7 +150,7 @@ double Term_eq::get_der_d() const {
 	return *der_d ;
 }
 
-Tensor Term_eq::get_val_t() const {
+const Tensor& Term_eq::get_val_t() const {
 
 	if (type_data!=TERM_T) {
 		cerr << "Wrong type of data in Term_eq" << endl ;
@@ -163,7 +163,7 @@ Tensor Term_eq::get_val_t() const {
 	return *val_t ;
 }
 
-Tensor Term_eq::get_der_t() const {
+const Tensor& Term_eq::get_der_t() const {
 
 	if (type_data!=TERM_T) {
 		cerr << "Wrong type of data in Term_eq" << endl ;

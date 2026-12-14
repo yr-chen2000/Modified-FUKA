@@ -149,6 +149,19 @@ void System_of_eqs::add_eq_bc (int dom, int bound, const char* nom, int n_cmp, A
 	nbr_conditions = -1 ;
 }
 
+void System_of_eqs::add_eq_bc_mcut (int dom, int bound, const char* nom, int mcut) {
+	add_eq_bc (dom, bound, nom) ;
+	Eq_bc* bc = dynamic_cast<Eq_bc*>(eq[neq-1]) ;
+	if (bc!=0x0) bc->mcut = mcut ;
+}
+
+void System_of_eqs::add_eq_bc_cut (int dom, int bound, const char* nom, const char* lin, int tcut, int mcut) {
+  eq_list.push_back(std::make_tuple(nom, dom, bound));
+  eq[neq] = new Eq_bc_cut(espace.get_domain(dom), dom, bound, parse_eq(dom, nom, bound), parse_eq(dom, lin, bound), tcut, mcut) ;
+  neq ++ ;
+	nbr_conditions = -1 ;
+}
+
 void System_of_eqs::add_eq_bc (int dom, int bound, const char* nom, const List_comp& list) {
 	add_eq_bc (dom, bound, nom, list.get_ncomp(), list.get_pcomp()) ;
 }

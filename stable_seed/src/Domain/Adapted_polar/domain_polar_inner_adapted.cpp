@@ -87,23 +87,6 @@ Domain_polar_shell_inner_adapted::Domain_polar_shell_inner_adapted (const Domain
 }
 
 // Constructor by copy
-Domain_polar_shell_inner_adapted::Domain_polar_shell_inner_adapted (const Space& sp, const Domain_polar_shell_inner_adapted& so) : 
-	Domain(so, true), sp(sp),
-		  outer_radius (so.outer_radius), center(so.center) {
-
-  inner_radius = new Val_domain (this, *so.inner_radius) ;
-	
-  inner_radius_term_eq = 0x0 ;
-  rad_term_eq = 0x0 ;
-  der_rad_term_eq = 0x0 ;
-  dt_rad_term_eq = 0x0 ;
-  normal_spher = 0x0 ;
-  normal_cart = 0x0 ;
-  
-  do_coloc() ;
-  inner_radius->coef();
-}
-
 Domain_polar_shell_inner_adapted::Domain_polar_shell_inner_adapted (const Space& sss, int num, FILE* fd) : Domain(num, fd), sp(sss), center(fd) {
 	fread_be (&outer_radius, sizeof(double), 1, fd) ;
         inner_radius = new Val_domain(this, fd) ;
@@ -171,8 +154,7 @@ void Domain_polar_shell_inner_adapted::del_deriv() const {
 }
 
 int Domain_polar_shell_inner_adapted::nbr_unknowns_from_adapted() const {
-  int baset = (*inner_radius->get_base().get_base_1d(1)) (0) ;
-  return (is_null_theta_mode (baset, 0, nbr_coefs(1)-1, nbr_coefs(1))) ? nbr_coefs(1)-1 : nbr_coefs(1) ;
+  return nbr_coefs(1) ;
 }
 
 void Domain_polar_shell_inner_adapted::vars_to_terms() const {
@@ -197,10 +179,7 @@ void Domain_polar_shell_inner_adapted::affecte_coef(int& conte, int cc, bool& fo
     found = false ;
     
     
-	 int baset = (*inner_radius->get_base().get_base_1d(1)) (0) ;
 	 for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	     if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	         continue ;
 	      if (conte==cc) {
 		  Index pos_cf (nbr_coefs) ;
 		  pos_cf.set(0) = 0 ;
@@ -230,22 +209,13 @@ void Domain_polar_shell_inner_adapted::xx_to_vars_from_adapted(Val_domain& new_i
     Index pos_cf (nbr_coefs) ;	    
     pos_cf.set(0) = 0 ;
     
-	  int baset = (*inner_radius->get_base().get_base_1d(1)) (0) ;
 	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	      if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	          continue ;
 	    pos_cf.set(1)=  j ;
 	    new_inner_radius.cf->set(pos_cf) -= xx(pos) ; 
 	    pos ++ ;
 	  }
       
-      new_inner_radius.set_base() = inner_radius->get_base() ;
-      // The top coefficient is not an unknown: remove the value it may have in the initial mapping.
-      if (is_null_theta_mode (baset, 0, nbr_coefs(1)-1, nbr_coefs(1))) {
-          inner_radius->coef() ;
-          pos_cf.set(1) = nbr_coefs(1)-1 ;
-          new_inner_radius.cf->set(pos_cf) = -inner_radius->get_coef(pos_cf) ;
-      }
+      new_inner_radius.set_base() = inner_radius->get_base() ;  
 }
 
 void Domain_polar_shell_inner_adapted::update_mapping (const Val_domain& cor) {
@@ -313,10 +283,7 @@ void Domain_polar_shell_inner_adapted::xx_to_ders_from_adapted(const Array<doubl
     Index pos_cf (nbr_coefs) ;	    
     pos_cf.set(0) = 0 ;
    
-	  int baset = (*inner_radius->get_base().get_base_1d(1)) (0) ;
 	  for (int j=0 ; j<nbr_coefs(1) ; j++) {
-	      if (is_null_theta_mode (baset, 0, j, nbr_coefs(1)))
-	          continue ;
 	    pos_cf.set(1)=  j ;
 	    auxi.cf->set(pos_cf) = xx(pos) ;
 	    pos ++ ;
@@ -836,40 +803,5 @@ int Domain_polar_shell_inner_adapted::give_place_var (char* p) const {
     return res ;
 }
 
-double Domain_polar_shell_inner_adapted::integ (const Val_domain& so, int bound) const {
-	double res = 0 ;
-	Val_domain rrso (mult_r(mult_r(mult_sin_theta(so)))) ;
-
-	int baset = (*so.base.bases_1d[1]) (0) ;
-	if (baset != COS_EVEN) {
-		// Odd function
-		return res ;
-	}
-	else {
-		// For now only at infinity
-		if (bound!=OUTER_BC) {
-		  cerr << "Domain_polar_shell_inner_adapted::integ only defined for outer boundary" << endl ;
-		  abort() ;
-		}
-
-		//Loop on theta :
-		Index pos (get_nbr_coefs()) ;
-		for (int j=0 ; j<nbr_coefs(1) ; j++) {
-			pos.set(1) = j ;
-			res += 2./(2*double(j)+1) * val_boundary(bound, rrso, pos) ;
-			// double fact_tet = 2./double(1-4*j*j) ;
-			// // Loop on r :
-			// for (int i=0 ; i<nbr_coefs(0) ; i++) {
-			// 	pos.set(0) = i ;
-			// 	res += fact_tet*(*auxi.cf)(pos) ;
-			// }
-		}
-		return res*2*M_PI ;
-	}
-}
-
-Val_domain Domain_polar_shell_inner_adapted::dt (const Val_domain& so) const {
-  return (so.der_var(2)) ;
-}
 }
 

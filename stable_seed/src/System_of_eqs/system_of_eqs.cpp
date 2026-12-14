@@ -21,6 +21,8 @@
 #include "system_of_eqs.hpp"
 #include "name_tools.hpp"
 #include "scalar.hpp"
+#include "spheric.hpp"
+#include "adapted.hpp"
 namespace Kadath {
 // Constructor
 System_of_eqs::System_of_eqs (const Space& sp) : espace(sp), dom_min(0), 
@@ -373,11 +375,9 @@ void System_of_eqs::vars_to_terms () {
 			give_term_double(vv, dd)->set_val_d (*var_double[vv]) ;
 
 	for (int vv=0 ; vv<nvar ; vv++)
-		for (int dd=dom_min ; dd<=dom_max ; dd++) {
-			espace.get_domain(dd)->zero_null_theta_mode (*var[vv], dd) ;
+		for (int dd=dom_min ; dd<=dom_max ; dd++)
 			give_term(vv, dd)->set_val_t (*var[vv]) ;
-		}
-
+	
 }
 
 // Add an uknown
@@ -422,6 +422,9 @@ void System_of_eqs::add_var (const char*nom, Tensor& tt) {
 
 	assert (&tt.espace==&espace) ;
 	var[nvar] = &tt ;
+	// KADATH_DROP_COS_EVEN_NYQUIST: the highest cos-even theta coefficient of the 3-d
+	// spherical domains is not a degree of freedom: remove it from the initial guess
+	zero_dropped_nyquist(tt) ;
 	for (int dd=dom_min ; dd<=dom_max ; dd++) {
 		term[nterm] = new Term_eq(dd, tt) ;
 		assoc_var.set(nterm) = nvar ;
@@ -611,6 +614,75 @@ void System_of_eqs::xx_to_vars (const Array<double>& xx, int& conte) {
 		espace.get_domain(dom)->affecte_tau(*var[i], dom, xx, conte) ;
 	}
 	
+}
+
+// (diagnostic) the variation (der_t) of a definition, one domain: zero Val_domains where the
+// result carries no variation
+// KADATH_DROP_COS_EVEN_NYQUIST: the highest cos-even theta coefficient of the 3-d spherical
+// domains is not a degree of freedom (its equations are not exported and the corrections
+// never touch it). It must stay zero: add_var removes it from the initial guess, and the
+// Newton updates call this again, because the variable-domain update of the fields
+// (f + dR (1 +- xi)/2 d_r f in the adapted shells) fills it; left there it was frozen at a
+// history-dependent value, and removed only at the next add_var (e.g. on reloading a
+// saved state, which then no longer satisfied the equations).
+void System_of_eqs::zero_dropped_nyquist (Tensor& tt, int only_dom) const {
+	if (!drop_cos_even_nyquist())
+		return ;
+	const int d0 = (only_dom>=0) ? only_dom : dom_min ;
+	const int d1 = (only_dom>=0) ? only_dom : dom_max ;
+	for (int n=0 ; n<tt.get_n_comp() ; n++)
+		for (int dd=d0 ; dd<=d1 ; dd++) {
+			Val_domain& vd = tt.set(tt.indices(n)).set_domain(dd) ;
+			const Domain* dom = vd.get_domain() ;
+			if (vd.check_if_zero() || (!vd.get_base().is_def()) || (dom->get_ndim()!=3))
+				continue ;
+			const Array<int>* bt = vd.get_base().get_base_1d(1) ;
+			const Dim_array nbr (dom->get_nbr_coefs()) ;
+			// The spherical Galerkin basis pairs cos(2 j theta) with its
+			// j=0 coefficient for sufficiently high azimuthal modes. Dropping
+			// j alone leaves a phi-dependent value on the axis. Reconstruct
+			// the dependent coefficient, including when loading an old state.
+			const bool spherical = dynamic_cast<const Domain_nucleus*>(dom)
+				|| dynamic_cast<const Domain_shell*>(dom)
+				|| dynamic_cast<const Domain_compact*>(dom)
+				|| dynamic_cast<const Domain_shell_inner_adapted*>(dom)
+				|| dynamic_cast<const Domain_shell_outer_adapted*>(dom) ;
+			int mlim = 0 ;
+			if (tt.get_valence()==0 && tt.is_m_order_affected())
+				mlim = tt.get_parameters()->get_m_order() ;
+			else if (tt.get_valence()>0 && tt.get_basis().get_basis(dd)==SPHERICAL_BASIS) {
+				const Array<int> indices (tt.indices(n)) ;
+				for (int a=0 ; a<tt.get_valence() ; a++)
+					if (indices(a)!=1) mlim++ ;
+			}
+			const int kmin = 2*mlim+2 ;
+			vd.coef() ;
+			for (int k=0 ; k<nbr(2) ; k++)
+				if ((*bt)(k)==COS_EVEN)
+					for (int i=0 ; i<nbr(0) ; i++) {
+						Index pos (nbr) ;
+						for (int jj=nbr(1)-drop_cos_even_nyquist_n() ; jj<nbr(1) ; jj++) {
+							if (jj<0) continue ;
+							pos.set(0) = i ; pos.set(1) = jj ; pos.set(2) = k ;
+							if (vd.get_coef(pos)!=0.)
+								vd.set_coef(pos) = 0. ;
+						}
+						if (spherical && k>=kmin && nbr(1)>drop_cos_even_nyquist_n()) {
+							double sum = 0. ;
+							pos.set(0) = i ; pos.set(2) = k ;
+							for (int j=1 ; j<nbr(1) ; j++) {
+								pos.set(1) = j ; sum += vd.get_coef(pos) ;
+							}
+							pos.set(1) = 0 ;
+							if (vd.get_coef(pos)!=-sum) vd.set_coef(pos) = -sum ;
+						}
+					}
+		}
+}
+
+void System_of_eqs::zero_dropped_nyquist_vars () {
+	for (int i=0 ; i<nvar ; i++)
+		zero_dropped_nyquist(*var[i]) ;
 }
 
 Tensor System_of_eqs::give_val_def (const char* so) const {

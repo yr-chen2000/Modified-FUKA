@@ -21,6 +21,13 @@
 #define __ARRAY_IMPL_HPP_
 
 #include "assert.h"
+// Element access through an Index: the shape and bound checks (a Dim_array
+// comparison per access, ~11% of a Jacobian column) only with KADATH_CHECK_INDEX
+#ifdef KADATH_CHECK_INDEX
+#define KADATH_INDEX_ASSERT(x) assert(x)
+#else
+#define KADATH_INDEX_ASSERT(x) ((void)0)
+#endif
 #include "array.hpp"
 #include "headcpp.hpp"
 #include "utilities.hpp"
@@ -101,11 +108,11 @@ template <typename T> void Array<T>::operator= (T xx) {
 
 // Read/write
 template <typename T> T& Array<T>::set(const Index& point) {
-	assert (point.sizes == dimensions) ;
+	KADATH_INDEX_ASSERT (point.sizes == dimensions) ;
 	int index = point(0) ;
 	for (int i=1 ; i<dimensions.ndim ; i++) {
 	        index *= dimensions(i) ;
-		assert ((point(i) >=0) && (point(i)<dimensions(i))) ;
+		KADATH_INDEX_ASSERT ((point(i) >=0) && (point(i)<dimensions(i))) ;
 		index += point(i) ;
 		}
 	return data[index] ;
@@ -137,11 +144,11 @@ template <typename T> T& Array<T>::set(int i, int j, int k) {
 
 // Read only
 template <typename T>  T Array<T>::operator() (const Index& point) const {
-	assert (point.sizes == dimensions) ;
+	KADATH_INDEX_ASSERT (point.sizes == dimensions) ;
 	int index = point(0) ;
 	for (int i=1 ; i<dimensions.ndim ; i++) {
 	        index *= dimensions(i) ;
-		assert ((point(i) >=0) && (point(i)<dimensions(i))) ;
+		KADATH_INDEX_ASSERT ((point(i) >=0) && (point(i)<dimensions(i))) ;
 		index += point(i) ;
 		}
 

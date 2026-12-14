@@ -1,195 +1,134 @@
-\mainpage FUKA Reference
-# Frankfurt University/Kadath Initial Data branch
-#### Author(s)    : L. Jens Papenfort, Samuel D. Tootle, Philippe Grandclément
+# test_tilted · 从孤立体开始的全空间倾斜 BHNS 初值
 
-## Overview - Updated
-Included are the Frankfurt initial data solvers and utilities based on the Kadath
-  spectral solver library.  The original solvers written by the aforementioned authors
-  (hereafter denoted as FUKAv1) are deprecated, but can be obtained by checking out
-  the previous version of FUKA `git checkout fukav2.1` which are then located in
-  `./codes/FUKAv1/[BH, NS, BHNS, BNS, BBH]` respectively.
+## 用一个双星配置从头运行
 
-  The FUKA solvers from now are can be found in ./codes/FUKA/[BH, NS, BHNS, BNS, BBH] respectively.
-	The latest FUKA solvers includes support for polytropic equations of state as well as tabulated EOS
-  in the standard LORENE format.  Examples and additional details can be found in the [eos](https://github.com/samueltootle/fuka/tree/fuka/eos/) directory.
+在 Sakura 执行以下命令。例子的距离为 40，EOS 为 SFHo 冷表，中子星孤立 ADM 质量为 1.35，黑洞质量参数为 4.05，两个孤立体取 N9，双星取 N11。EOS 表随代码放在 `eos/SFHosekig.lorene`。用户只需提供物理参数文件和 EOS，不需要任何输入谱场或检查点。
 
-  As of FUKAv2.3, FUKA now supports *stellar collapse* format equations of state using the `GRHayLEOS` library.
-  The `GRHayL` can be found [here](https://github.com/GRHayL/GRHayL) and needs to be installed separately before
-  compiling the Kadath library and, after, the FUKA codes.
-
-## FUKAv2.4 Notes:
-1. The solution INFO file for new solutions now contains a `metadata`
-   section which includes
-    * build date
-    * FUKA version
-    * GIT information
-2. `metadata` will take the place of the temporary fix, `new_initial_data` control.
-    * `fuka_version` is now used to distinguish initial data generations.
-      The other parameters are just for information and debugging.
-    * `new_initial_data` can still be used to distinguish solutions from \< v2.3.  This currently only effects BNS solutions before and after v2.3, as noted below in FUKAv2.3 notes.
-    * Alternatively, one can manually add metadata to their previous solutions, at a minimum:
-
-```
-metadata
-{
-    fuka_version v2.2.0
-}
+```bash
+cd /sakura/ptmp/yche/test_tilted
+cp examples/cold-N11.info my-bhns.info
+# 可编辑 my-bhns.info 的质量、距离、EOS、分辨率和 tilted 段。
+sbatch run_cold.sbatch my-bhns.info my-bhns-run
 ```
 
-## FUKAv2.3 Notes:
-### Refactored features
-1. Many components of the Kadath library have been refactored to support copy constructor operations
-    * Note: This only works with memory pools turned off, e.g. `-DDEFAULT_KAD_MEM` and should only be used
-    for exporting ID solutions to an evolution framework
-2. The EOS module has been overhauled to enable easier incorporation of EOS backends, see e.g. `include/EOS/FUKA_EOS_Wrapper.hh`
-3. The algorithm for computing shells around objects has been revised again enabling more accurate and efficient calculations of
-highly asymmetric binaries at very close and very large separations.
-4. FUKA Python readers have been refactored to use the new EOS backends.
-    * New readers have been added to support new ID solutions
-5. The BNS grid has been refactored to allow for external spherical shells. **Support for this new feature breaks support for old ID solutions to a degree**
-    * **Old ID solutions are assumed by default**
-    * **New solutions are distinguished based on the control `new_initial_data on` in the `sequence_controls` section of the INFO file.**
+从本版本根目录提交。第二个参数指定新目录；已存在的目录会保留且此次调用退出。默认用 4 节点、每节点 40 个 MPI 进程。作业自行加载环境；在已有资源分配中也可以从 Bash 执行 `./run_cold.sbatch my-bhns.info my-bhns-run`。批处理脚本本身只启动一次，各计算阶段由它内部的 `srun` 并行启动。
 
-### New Features
-* A new solver that computes solutions of isolated neutron stars in quasi-isotropic coordinates is now available, see [NS_isotropic](./codes/FUKA/NS_isotropic/)
-  * This solver supports irrotational, uniform, and differential rotation models.
-  * Currently differential rotation models are limited to the
-  [KEH law](https://ui.adsabs.harvard.edu/link_gateway/1989MNRAS.239..153K/doi:10.1093/mnras/239.1.153)
-* A new solver that computes solutions of differentially rotating neutron stars in XCTS coordinates is now available,
-see [NS_DIFFROT](./codes/FUKA/NS_DIFFROT/)
-* Support for temperature dependent EOS' in *stellar collapse* format is now available
-  * Users must first build and install the [GRHayL](https://github.com/GRHayL/GRHayL) library before building the Kadath library and, after, the FUKA solvers.
-  * At compile time for the Kadath library and FUKA solvers, `cmake` searches the environment variables `GRHAYL_ROOT` for `GRHayL` resources, so this must be set manually by users.
-  * Also, `cmake` must be ran with `-DGRHAYL_EOS=ON`
-* A new suite of exporters are now available for all ID solutions.  These exporters leverage the new copy constructors in Kadath
-to allow for multi-threaded import by evolution frameworks.
-    * Note: This only works with memory pools turned off, e.g. compiling Kadath and executables with `-DDEFAULT_KAD_MEM`
-* A new code for computing head-on initial data for two Neutron stars at rest is now available [BNS_headon](./codes/FUKA/BNS_headon/)
+| 在输入中编辑 | 含义 |
+|---|---|
+| `binary.distance`、`ns1.madm`、`bh2.mch`（后两项在 `binary` 下） | 坐标间距与质量；采用几何单位。Stable 用输入质量和间距计算初始质心、轨道频率及外区尺度。 |
+| `binary.ns1.eosfile` | 指定冷表。相对路径从输入文件所在目录解析；单独的文件名也会在输入旁的 `eos/` 和项目的 `eos/` 查找。也可给出绝对路径。所用表复制进算例，供两个阶段共同读取。 |
+| `binary.ns1.res`、`binary.bh2.res` | 两个镜面对称孤立解各自的目标分辨率。Stable 从 9 起，按 2 增加。 |
+| `binary.res` | 叠加初猜的径向分辨率，也是 Test4 全空间双星的径向分辨率。 |
+| `binary.ns1.chi`、`binary.bh2.chi` | 冷启动会在工作副本中将这两项设为相应的 `tilted.*.chi`。Stable 用这些模长求沿 +z 自旋的孤立体。 |
+| `tilted.ns`、`tilted.bh` | 最终双星的目标自旋。每项填无量纲模长 `chi`、相对坐标 +z 轴的 `theta_deg`、从 +x 朝 +y 量起的 `phi_deg`。由 Test4 将目标转换成笛卡尔分量并求解六个自旋约束。 |
+| `tilted.binary_excision_radius`（可选） | 双星固定视界的坐标半径，采用代码长度单位。省略时取本次孤立 BH 的视界半径。复现同一固定内边界时可显式给值。 |
+| `tilted.vertical_balance`、`tilted.volume_mass` | 传给原 Test4 的垂直力平衡和重子质量积分选项，例子均为 `on`。 |
 
-## FUKA Maintainer(s):
+**计算顺序**
 
-Samuel D. Tootle - tootle@itp.uni-frankfurt.de
+1. Stable 从质量、EOS 和正的目标自旋模长求解赤道对称的孤立 NS、BH，并按 `use_boosted_co` 生成各自带轨道运动的版本。在运行目录的 `COs/` 保存孤立谱解。
+2. 生成 `initbin.info/.dat` 来确定双星的谱域和中心。在全空间逐点把坐标减去各自的中心，反向旋转到孤立体坐标，读取标量和矢量场，再正向旋转矢量分量。星面也随孤立物质旋转。带轨道运动的解与静止解之差在原轨道坐标下叠加，保留原坐标系的轨道运动。
+3. 保存实际进入双星迭代的 `rotated-init.id/`。首次双星残差之前，从 shift 的笛卡尔差分和球面积分独立测量两颗天体的自旋，记在 `fixed-profile.log` 的 `INITIAL_SPINS_BEFORE_FIRST_BINARY_RESIDUAL` 段。随后按 Test4 固定星面方程求解，生成 `fixed-profile.id/`。
+4. 将固定星面解交给自由星面求解器，生成 `data.id/`。重新打开这份归档并执行 Test4 的全空间检查，见 `check.log`。两阶段均须达到离散残差门槛。
 
-## KADATH Maintainer:
-Philippe Grandclément - philippe.grandclement@obspm.fr
+**质量和几何。** 在双星输入中明确给出正的 `binary.ns1.mb` 时，冷启动使用该重子质量作为双星目标。未给出时沿用原自动选择，对零自旋取相应 TOV 值，对有自旋取孤立 NS 的重子质量。孤立引力质量由 `binary.ns1.madm` 指定。双星求解器固定 BH 切除面的坐标半径，最终视界质量用面积和读回的自旋测量。
 
-License      : GPLv3+ for all other code
+**输入与输出。** `request.info` 保存原始配置，`cold.info` 是 Stable 的工作配置，`isolated.sources` 记录本次实际读取的孤立体文件及 NS 坐标缩放。`seed.args` 与 `tilted.args` 记录全空间入口选项。固定星面和自由星面日志分别为 `fixed-profile.log`、`tilted.log`。
 
-## REQUIRED CITATIONS:
+**实现与重建**
 
-1) L. Jens Papenfort, Samuel D. Tootle, Philippe Grandclément, Elias R. Most, Luciano Rezzolla: https://arxiv.org/abs/2103.09911
+`stable_seed/include` 和 `stable_seed/src` 来自 `/sakura/ptmp/yogao/share/FUKA_stable`，原件校验见 `stable_seed/STABLE_SHA256SUMS`。`stable_seed/make_initbin_bhns.cpp` 基于同一版本的 `codes/BNS_dev/src/make_initbin_bhns.cpp`。它在独立进程中链接私有 Stable 库。Test4 进程使用自己的全空间库，新增入口可以把本次生成的固定星面归档交给自由表面求解。两套既有阶段的残差方程、目标自旋约束和容差沿用 Test4。完整构建及原解析回归可在版本根目录运行 `sbatch build-validation.sbatch`，逐条命令见下方“编译与回归”。
 
-2) Philippe Grandclément, http://dx.doi.org/10.1016/j.jcp.2010.01.005
+## 先旋转孤立场的 N11 验证
 
-# 1. Purpose
+同一套 SFHo、质量、间距与倾斜自旋使用两种视界几何。默认算例见 `validation/rotation-20261127/cold-N11`。以旧 Test4 的固定视界半径为显式几何输入的配置是 `examples/cold-N11-same-excision.info`。两者各自在新的运行目录求解孤立体。定量结果见 `validation/rotation-20261127/RESULT_zh.md`。
 
-This collection of ID solvers aims at delivering consistent initial data (ID)
-solutions to the eXtended Conformal Thin-Sandwich (XCTS) formulation of
-Einstein's field equations for a variety of compact object configurations.
+## 历史验证：先用零自旋孤立体叠加的 N11 算例
 
-As each solver has their own specific nuances and considerations, we have included
-a README in each solver directory to provide a basis for getting started with the
-respective solver.
+Sakura 作业 `357310` 使用 `examples/cold-N11.info`，4 节点、160 个 MPI 进程。所有阶段退出码均为 0，总墙钟为 10 分 52 秒。用户输入的校验值与运行目录中的 `request.info` 相同，两阶段使用同一份 SFHo 表。作业 `357315` 用最终源码重建可执行程序，通过原 Test4 的解析回归，再用 8 个 MPI 进程读回同一结果，得到相同的最大离散方程残差。
 
-Additionally, each initial data has a respective exporter which can be seen
-in `src/Utilities/Exporters`.  These exporters allow one to compile an interface code
-for an evolution framework along with the Kadath static library located in `$HOME_KADATH/lib`, in
-order to export data based on input grid points.
+| 阶段 | 墙钟 | 实际结果 |
+|---|---:|---|
+| 赤道对称孤立 NS 与 BH，生成 N11 双星初猜 | 48 秒 | 两个 N9 孤立体及其 boost 解均写入本算例的 `COs/` |
+| 全空间，固定星面 | 3 分 50 秒 | 146725 个未知量，残差由 0.886526 降到 1.139×10⁻¹¹ |
+| 全空间，自由星面 | 5 分 55 秒 | 195631 个未知量，残差由 4.958×10⁻³ 降到 1.331×10⁻¹¹ |
+| 从 `data.id/` 重新读回 | 16 秒 | 重算最大离散方程残差为 1.331×10⁻¹¹，加密体积分的 NS 重子质量与目标之差为 −3.489×10⁻⁹ |
 
-# 2. Modifications from base Kadath
+NS 目标自旋分量为 `(0.015, 0.006, 0.015)`，BH 为 `(-0.025, 0.005, 0.054)`。独立差分得到的 NS 极角为 47.12391°，目标为 47.12401°。BH 的独立差分极角为 25.27346890°，目标为 25.27346888°。网格外 160 点、差分间距 0.0075 的检验中，Hamiltonian 约束 RMS 为 2.11×10⁻⁵，共形动量约束 RMS 为 3.69×10⁻⁵。离散方程的收敛容差和这些网格外误差衡量不同的量。
 
-In addition to the solving routines included within `$HOME_KADATH/codes`, we also note the major overall modifications
-and additions that differ from base Kadath.
-1.  This branch includes memory optimizations that inspired portions of the optimization (now main) branch
-2.  Modification/addition of numerical spaces for the BH, BBH, BNS, and BHNS
-3.  Addition of an equation of state infrastructure utilizing Margherita standalone to handle
-tabulated and polytropic EOS - see [include/EOS](https://github.com/samueltootle/fuka/tree/fuka/include/EOS)
-4.  Addition of the Configurator framework to enable extensibility of solvers by managing controls,
-stages, and key variables - see [include/Configurator](https://github.com/samueltootle/fuka/tree/fuka/include/Configurator)
-5.  Addition of exporters for all the previously mentioned ID types - see [src/Utilities/Exporters](https://github.com/samueltootle/fuka/tree/fuka/src/Utilities/Exporters)
+孤立 BH 的输入质量是 4.05。Test4 的双星阶段固定切除面的坐标位置，按目标约束三个自旋分量。最终视界测得的不可约质量为 4.20157490，由视界面积和实测自旋推算的 Christodoulou 质量为 4.20345068，比孤立输入高约 3.79%。如需使用指定终态质量，应以双星视界测量为准。
 
-**Note: as of summer 2021, the FUKA solvers are based on the deprecated branch of Kadath.  Given the optimizations and changes made
-within the FUKA branch conflict with those implimented in the `master` branch (previously the `optimized` branch), a considerable
-level of effort is required to merge FUKA with the new `master` branch as well as test to see which optimizations provide better results.
-Currently, there is no timeline for when this will be done.**
+[最终归档](validation/fullspace-cold-N11/data.id/) · [全空间求解日志](validation/fullspace-cold-N11/tilted.log) · [归档读回及网格外检查](validation/fullspace-cold-N11/check.log)
 
-# 3. Public Thorns for use with the Einstein Toolkit
+先前作业 `357246` 从相同物理参数的叠加初猜直接进入自由星面，在残差约 0.77436 处反复回退并超时。因此，示例冷启动先执行固定星面阶段。原有的已对齐双星种子入口仍可直接使用。
 
-The following workspace includes the FUKA ID respository (including versioned branches)
-as well as available thorns for use with the Einstein Toolkit in order to import FUKA ID:
-https://bitbucket.org/fukaws/
+---
 
+## 继承的 Test4 求解器及原有种子入口
 
+Test4 基于 Sakura 上 yogao 共享的 `/sakura/ptmp/yogao/share/tilted_bhns`。它从同一份对齐的 BHNS 种子出发，求解相同的 XCTS、流体势、焓和自由星面方程。单位为 $G=c=M_\odot=1$。
 
-# 4. Compiling KADATH
+球形域覆盖 $0\leq\theta\leq\pi$，保持种子原有的方位分辨率。双球域围绕两星连线的方位角覆盖 $[0,2\pi)$。径向分辨率为 $N$ 时，球形域配点数为 $N\times(2N-1)\times(N-1)$，双球域为 $N\times N\times 2(N-1)$。球形域保留极轴正则条件，并去掉在全极角配点上缺少独立正弦配对的最高极角模式。每个物理场和每个笛卡尔分量在全域各存一份谱展开。半域种子只在读入时按自身谱基延拓，随后南、北半球的未知量由同一组全域残差求解。空间划分、切除半径、EOS、自由面坐标变换、质量控制和轨道平衡沿用 yogao 的模型。全域谱基与正则性处理移植自本机的 `FUKA_test3/include/Solvers/tbhns_xcts`。
 
-## Get the Sources
+## 指定实际自旋
 
-`git clone git@bitbucket.org:fukaws/fuka.git`
+使用 `--chi-angles` 时，分别给 NS 和 BH 指定无量纲自旋模长、极角 $\theta$ 和方位角 $\phi$。参数顺序为 `NS_mag NS_theta_deg NS_phi_deg BH_mag BH_theta_deg BH_phi_deg`。两个天体的方向均按**种子笛卡尔坐标系**定义，命令行角度单位为度。模长均取非负值，BH 的模长须小于 1。
 
-## Set the following environment variables based on your setup in your ~/.bashrc file
+- $\theta$ 从 $+z$ 轴量起，取 $0$ 到 $180$ 度。
+- $\phi$ 是自旋在 $xy$ 平面上的投影从 $+x$ 朝 $+y$ 量起的角。输入允许负角和整圈，读回时用 $[0,360)$ 度表示。
 
-- HOME_KADATH - e.g., export HOME_KADATH=/home/user/lib/fuka/
-- KAD_CC - e.g. gcc
-- KAD_CXX - e.g. g++
-- KAD_NUMC - number of parallel compiling jobs CMake can run, e.g. 7
+每个天体的目标向量为 $\boldsymbol\chi=|\boldsymbol\chi|(\sin\theta\cos\phi,\sin\theta\sin\phi,\cos\theta)$。求解器把两天体共六个旋转参数列为未知量，对这六个目标分量分别施加准局域角动量积分条件。`--chi` 接受同一目标的笛卡尔分量。归档的 `orbit` 文件用笛卡尔分量保存目标。
 
-## Build Process
+- NS 在包围恒星的固定坐标球面上积分，扣除重子质心偏移的 $\mathbf c\times\mathbf P$，用种子孤立星的 $M_{\rm ADM}^2$ 归一化。三个质心偏移也参与求解。
+- BH 在切除视界上积分，按视界面积和目标 $|\boldsymbol\chi|$ 建立约束。输出自旋用实际视界面积和测得的三个角动量计算 Christodoulou 质量后归一化。
 
-1. Go to build_release.
-2. Create a build directory and enter it
-3. Invoke `cmake (options) ..`
-  - where `..` denotes the location where the CMakeList.txt file is
-  - The important cmake options are the following (the value in parentheses corresponds to the default settings) :
-    - `-DPAR_VERSION = On/Off (On)`
-      - Set to On to build the MPI parallel version of the library. The initial data codes within this branch are only designed for use with MPI.
-    - `-DCMAKE_BUILD_TYPE = Release/Debug`
-      - Specifies the build type which results in different compiler options being used
-    - `-DMPI_CXX_COMPILER = <compiler pile>`
-      - Path to the MPI C++ wrapper (when not automatically detected by cmake)
-    - `-DMPI_C_COMPILER  = <compiler pile>`
-      - Path to the MPI C wrapper (when not automatically detected by cmake)
-    - (optional) `-DDEFAULT_KAD_MEM`
-      - Deactivate memory pools to allow for thread-safe exporters.  ***Do not use with ID solvers!***
-    - (optional) `-DGRHAYL_EOS=ON`
-      - Enable support for stellar collapse tables using the GRHayLEOS library.
-      - GRHayL must be installed separately by the user
-      - The environment variables `GRHAYL_ROOT` must be set by the user to the directory GRHayL was installed to.
+沿用原版命令行约定，省略 `--chi` 和 `--chi-angles` 时六个输入是固定的旋转参数。默认求自由星面并用加密体积分控制重子质量。`--vertical-balance` 还求轨道角速度的 $x$ 分量，使星心的径向和竖直方向力平衡同时成立。
 
-Example using GNU+mpi compilers:
-    `cmake -DCMAKE_BUILD_TYPE=Release -DPAR_VERSION=On -DMPI_CXX_COMPILER=mpic++ -DMPI_C_COMPILER=mpicc -DGRHAYL_EOS=OFF ..`
+## 在 Sakura 运行
 
-In most HPC systems, `cmake` will likely not find the dependency libraries that the user may intend.  Therefore,
-one must specify them manually through the [CMakeLocal.cmake](https://github.com/samueltootle/fuka/tree/fuka/Cmake/CMakeLocal.cmake) file
-(the `fftw` and `scalapack` libraries must usually be provided in this way).
-Some working [CMakeLocal.cmake](https://github.com/samueltootle/fuka/tree/fuka/Cmake/CMakeLocal.cmake) files
-are provided for HPC systems in Germany as well as examples for personal computers.
+在已分配 MPI 资源的 Slurm 作业内执行。输出目录需是一个新名字。这组数值是 yogao 主参数算例的双倾斜目标。
 
-Once cmake has been successfully invoked, use make -j $KAD_NUMC to start the compilation.
+```bash
+cd /sakura/ptmp/yche/test_tilted
+source ./env-sakura.sh
+srun ./bin/scf_tilted_bhns examples/seed-N11.info tilted-N11.id --chi-angles \
+  0.022045407685048604 47.124011333364273 21.801409486351812 \
+  0.059715994507334468 25.273468882702407 168.6900675259798 \
+  --vertical-balance --volume-mass
+srun ./bin/scf_tilted_bhns tilted-N11.id --check 5.9 3.36
+```
 
-## Compiling the library with the compile script
+`--check` 读回谱场，重新装配全域残差、计算自旋和重子质量，并在物理坐标中用独立差分复测两天体的自旋。每个天体的 `target_chi_angles`、`chi_angles`、`finite_difference_chi_angles` 分别给出目标、准局域谱积分、独立差分测量的模长和两个角。零向量的两个角均无定义，沿 $\pm z$ 轴的向量只有方位角无定义，对应输出为 `nan`。在同一归档上可导出采样点的场或测量无穷远质量。
 
-A script called [compile](https://github.com/samueltootle/fuka/tree/fuka/build_release/compile) is also provided that can be used to facilitate the installation process. So long as the above environment variables are set and the libraries are found, no additional input is necessary.
-Run the compile script within the `build_release` directory using
+```bash
+printf '%s\n' '-19 .5 .75' '-19 .5 -.75' '20 0 0' > points.txt
+srun ./bin/scf_tilted_bhns tilted-N11.id --sample points.txt fields.csv
+srun -n1 ./bin/infinity tilted-N11.id/fields.dat
+```
 
-`. compile`
+Test4 新归档的 `orbit` 首行为 `SCF_TILTED_BHNS 2`，`fields.dat` 含全域映射及单份场。`examples/seed-N11.*` 和 `seed-N15.*` 是原版对齐种子。`examples/*.tar.gz`、`QUALITY.md`、`notes/` 和 `validation/` 内原有的日志来自 yogao 的半域版本。读回旧归档时，Test4 将其字段转到全域网格，再按全域离散方程检验。原版程序可复现旧归档的半域残差。
 
-in order to build the library.
+## 编译与回归
 
-## Compiling FUKA solvers
-The above mentioned [compile script](https://github.com/samueltootle/fuka/tree/fuka/build_release/compile) has been added as a symbolic link to the FUKAv1 and FUKAv2 solver directories for convenience to compile the individual solvers.
+```bash
+cd /sakura/ptmp/yche/test_tilted
+source ./env-sakura.sh
+cmake -S . -B build -DCMAKE_CXX_COMPILER=mpig++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j "${SLURM_CPUS_PER_TASK:-1}"
+srun -n1 ctest --test-dir build --output-on-failure
+```
 
-# 5. Dependencies
+`bin` 指向当前构建的 `build/bin`。回归使用南北不对称的解析场，覆盖物理梯度、加密质量积分、域间匹配的 Jacobian、EOS 导数、笛卡尔约束和全域谱文件读写。
 
-1. C++ compiler - gcc is recommended
-    - Must support c++17 standards
-    - Must support `<filesystem>`
-2. Cmake
-3. git
-4. FFTW3
-5. GSL
-6. scaLAPACK
-7. MPI
-8. Boost
-9. Boost::python (to compile [PythonTools](https://github.com/samueltootle/fuka/tree/fuka/codes/PythonTools/))
-10. (optional) [GRHayL](https://github.com/GRHayL/GRHayL)
+## N=11 双倾斜算例
+
+从随包的对齐种子重新求解，得到 195,631 个未知量的方程组。将解存盘后，用当前编译的程序重新读入，最大方程残差为 $3.22\times10^{-11}$，加密体积分的重子质量与目标相差 $2.63\times10^{-10}$。[已收敛全域初值](examples/test4-N11.id/) · [求解日志](validation/test4/N11-solve.log) · [读回检验](validation/test4/N11-check.log)
+
+| 天体 | 目标 $(\chi_x,\chi_y,\chi_z)$ | 谱积分最大分量偏差 | 独立差分复测的方向夹角 |
+|---|---|---:|---:|
+| NS | $(0.015,0.006,0.015)$ | $1.45\times10^{-15}$ | $8.97\times10^{-4}$ 度 |
+| BH | $(-0.025,0.005,0.054)$ | $1.39\times10^{-16}$ | $1.89\times10^{-8}$ 度 |
+
+从这份已保存的解读回，谱积分给出 NS 的 $(\theta,\phi)=(47.12401133°,21.80140949°)$ 和 BH 的 $(25.27346888°,168.69006753°)$。[目标与实测方向角](validation/test4/N11-angles.log)
+
+独立复测在坐标球面上从 shift 的笛卡尔差分重建外曲率，再积分求自旋。该测量的最大分量偏差为 NS 的 $4.90\times10^{-7}$ 和 BH 的 $7.31\times10^{-10}$。[自旋误差](validation/test4/N11-spin.log) · [无穷远质量](validation/test4/N11-infinity.log) · [解析回归](validation/test4/regression.log)

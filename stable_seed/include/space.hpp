@@ -86,7 +86,6 @@ class Domain : public MemoryMappable {
   explicit Domain (int num, int ttype, const Dim_array& res) ; ///< Constructor from a number of points and a type of base
   explicit Domain (int, FILE*) ; ///< Constructor from a file
   Domain (const Domain& so) ; ///< Copy constructor.
-  Domain (const Domain& so, bool import) ; ///< Copy constructor.
 
  public:
   virtual ~Domain() ; ///< Destructor.
@@ -371,7 +370,7 @@ class Domain : public MemoryMappable {
      * @param prec [input] : precision of the computation (used when comparing doubles).
      * @returns a \c true if the point is in the domain and \c false otherwise.
      */
-     virtual bool is_in(const Point& xx, double prec=1e-12) const ;
+     virtual bool is_in(const Point& xx, double prec=1e-13) const ;
      /**
      * Computes the numerical coordinates from the physical ones.
      * @param xxx [input] : the absolute Cartesian coordinates of the point.
@@ -809,6 +808,16 @@ class Domain : public MemoryMappable {
      virtual Term_eq integ_volume_term_eq (const Term_eq& so) const ;
 
 	 /**
+	* Meridional-plane integral of a \c Term_eq: Int f r dr dtheta over the
+	* domain (flat 2D measure of the (r, theta) half-plane, theta in [0, pi]
+	* by the spectral moment convention). Needed by 2D-Poisson monopole
+	* (GRV2 / lambda) conditions.
+	* @param so : input field.
+	* @returns  result.
+	*/
+     virtual Term_eq integ_plane_term_eq (const Term_eq& so) const ;
+
+	 /**
 	* Gradient of \c Term_eq.
 	* @param so : input field.
 	* @returns  result.
@@ -1028,6 +1037,14 @@ class Domain : public MemoryMappable {
      virtual double integ_volume (const Val_domain&) const ;
 
 	/**
+	* Meridional-plane integral Int f r dr dtheta (flat 2D measure; theta
+	* range [0, pi] by the spectral moment convention).
+	* @param so : the input scalar field.
+	* @returns  the integral.
+	*/
+     virtual double integ_plane (const Val_domain&) const ;
+
+	/**
 	* Gives the informations corresponding the a touching neighboring domain.
 	* @param dom : index of the currect domain (deprecated, should be the same as num_dom)
 	* @param bound : the boundary between the two domains.
@@ -1129,22 +1146,6 @@ class Domain : public MemoryMappable {
 	* @returns the number of true unknowns.
 	*/
      virtual int nbr_unknowns (const Tensor& so, int dom) const ;
-	/**
-	* Sets to zero the coefficients of a \c Tensor that \c is_null_theta_mode excludes from the
-	* unknowns. The Newton update leaves coefficients that are not unknowns unchanged, so they must
-	* be removed from the variables once. Does nothing in domains without such modes.
-	* @param so : the tensorial field, modified in domain \c dom.
-	* @param dom : the domain considered (should be the same as num_dom).
-	*/
-     virtual void zero_null_theta_mode (Tensor&, int) const {} ;
-	/**
-	* Sets to zero the top theta coefficient of the axisymmetric (first phi index) part of every
-	* component of a \c Tensor, where \c is_null_theta_mode applies.
-	* @param so : the tensorial field, modified in domain \c dom.
-	* @param dom : the domain considered (should be the same as num_dom).
-	* @param mquant : azimuthal quantum number m of \c so.
-	*/
-     void zero_top_theta_coef (Tensor& so, int dom, int mquant) const ;
 	/**
 	* Computes number of discretized equations associated with a given tensorial equation in the bulk.
 	* It takes into account the various Galerkin basis used.

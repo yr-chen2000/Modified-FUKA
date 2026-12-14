@@ -38,15 +38,15 @@ void Domain_shell_outer_adapted::export_tau_val_domain_boundary (const Val_domai
 	// Loop on phi :
 	for (int k=0 ; k<nbr_coefs(2)-1 ; k++)
 		if (k!=1) {
+			{ const int mm = (k%2==0) ? k/2 : (k-1)/2 ; if ((bc_mcut>=0) && (mm>bc_mcut)) continue ; }
 			pos_cf.set(2) = k ; 
 			// Loop on theta
 			int baset = (*so.get_base().bases_1d[1]) (k) ;
 			for (int j=0 ; j<nbr_coefs(1) ; j++) {
 				pos_cf.set(1) = j ;
-				if (is_null_theta_mode (baset, k/2, j, nbr_coefs(1)))
-					continue ;
 				switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (j>=nbr_coefs(1)-drop_cos_even_nyquist_n())) break ;
 						if (k<kmin) {
 								sec.set(pos_sec) = val_boundary(bound, so, pos_cf) ;
 								pos_sec ++ ;

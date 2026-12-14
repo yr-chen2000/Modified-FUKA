@@ -33,8 +33,6 @@ int Domain_polar_shell_inner_adapted::nbr_conditions_val_domain_boundary (const 
 		bool indic = true ;
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1])(0) ;
-		if (is_null_theta_mode (baset, mquant, j, nbr_coefs(1)))
-			indic = false ;
 		switch (baset) {
 					case COS_EVEN:
 						if ((j==0) && (mquant!=0))

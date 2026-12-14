@@ -21,63 +21,31 @@
 #include "val_domain.hpp"
 #include "scalar.hpp"
 
+#include "line_traversal.hpp"
 namespace Kadath {
 Array<double> Base_spectral::ope_1d (int (*func) (int, Array<double>&), 
 			int var, const Array<double>& in, Base_spectral& base_out) const {
 	
 	Array<double> res (in.get_dimensions()) ;
-
-	int after = 1 ;
-	for (int i=0 ; i<var ; i++)
-		after *= in.get_size(i) ;
-
-	int before = 1 ;
-	for (int i=var+1 ; i<ndim ; i++)
-	    before *= in.get_size(i) ;
-
 	int nbr = in.get_size(var) ;
-	    
+	std::vector<int> sizes(ndim) ;
+	for (int d=0 ; d<ndim ; d++) sizes[d] = in.get_size(d) ;
+
 	Index index_base (bases_1d[var]->get_dimensions()) ;
-
-	Index demarre(in.get_dimensions()) ;
-	Index loop_before (in.get_dimensions()) ;
-	
-	Index lit (in.get_dimensions()) ;
-	Index put (in.get_dimensions()) ;
-	
 	Array<double> tab_1d (nbr) ;
-
-	// Loop on dimensions before 
-	for (int i=0 ; i<before ; i++) {
-	    
-	     demarre = loop_before ;
-	    // On get la base
-	    
-	    int base = (*bases_1d[var])(index_base) ;
-	    // Loop on dimensions after :
-	    for (int j=0 ; j<after ; j++) {
-	    
-	    	lit = demarre ;
-	    	for (int k=0 ; k<nbr ; k++) {
-	        	tab_1d.set(k) = in(lit) ;
-			lit.inc(after) ;
-			}
-		// Transformation
-		base_out.bases_1d[var]->set(index_base) = func(base, tab_1d) ;
-
-		// On range :
-		put = demarre ;
-		for (int k=0 ; k<nbr ; k++) {
-		    res.set(put) = tab_1d(k) ;
-		    put.inc(after) ;
-		}
-
-		demarre.inc() ;
-        	}
-		index_base.inc() ;
-		loop_before.inc(1, var+1) ;
-	}
-
+	const double* pin = in.get_data() ;
+	double* pout = res.set_data() ;
+	double* tab = tab_1d.set_data() ;
+	int stin = 0, stout = 0, base = 0 ;
+	bool first = true ;
+	for_each_line(ndim, sizes.data(), var, nbr, stin, stout,
+	  [&]() { if (!first) index_base.inc() ; first = false ; base = (*bases_1d[var])(index_base) ; },
+	  [&](int oi, int oo) {
+	    for (int k=0 ; k<nbr ; k++) tab[k] = pin[oi + k*stin] ;
+	    // Transformation
+	    base_out.bases_1d[var]->set(index_base) = func(base, tab_1d) ;
+	    for (int k=0 ; k<nbr ; k++) pout[oo + k*stout] = tab[k] ;
+	  }) ;
 	return res ;
 }
 

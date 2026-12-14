@@ -33,6 +33,7 @@ namespace Margherita {
 template class Cold_Table_t<0>;
 using Cold_Table = Cold_Table_t<0>;
 
+
 }
 }
 #endif

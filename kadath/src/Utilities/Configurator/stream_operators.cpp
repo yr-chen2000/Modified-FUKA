@@ -20,40 +20,27 @@
 #include <Configurator/config_bco.hpp>
 #include <Configurator/config_binary.hpp>
 
-namespace Kadath {
-namespace FUKA_Config {
-std::ostream& operator<<(std::ostream& out, const BCO_INFO& BCO) {
-    std::string s = BCO.get_type() + " info";
-    int n = ((42 - s.size()) > 0) ? 42 - s.size() : s.size() - 42;
-    n /= 2;
-    std::string title = std::string(n, '*') + s + std::string(n, '*');
-    out << title << std::endl;
-    print_params(BCO.bco_map, BCO.bco_params, out);
-    if (auto ns_ptr = dynamic_cast<const BCO_NS_INFO*>(&BCO)) {
-        print_params(ns_ptr->get_eos_map(), ns_ptr->return_eos_params());
-        if (!is_storage_all_nan(ns_ptr->return_diffrot_params())) {
-            s = "differential rotation parameters";
-            n = ((42 - s.size()) > 0) ? 42 - s.size() : s.size() - 42;
-            n /= 2;
-            title = std::string(n, '*') + s + std::string(n, '*');
-            out << title << std::endl;
-            print_params(ns_ptr->get_diffrot_map(),
-                         ns_ptr->return_diffrot_params());
-        }
-    }
-    return out;
+std::ostream &operator<<(std::ostream &out, const BCO_INFO &BCO) {
+  std::string s = BCO.get_type() + " info";
+  int n = ((42 - s.size()) > 0) ? 42 - s.size() : s.size() - 42;
+  n /= 2;
+  std::string title = std::string(n, '*') + s + std::string(n, '*');
+  out << title << std::endl;
+  print_params(BCO.bco_map, BCO.bco_params, out);
+  if(auto ns_ptr = dynamic_cast<const BCO_NS_INFO*>(&BCO)) {
+      print_params(ns_ptr->return_eos_map(), ns_ptr->return_eos_params());
+  }
+  return out;
 }
 
-std::ostream& operator<<(std::ostream& out, const BIN_INFO& BIN) {
-    std::string s = BIN.get_type() + " info";
-    int n = ((42 - s.size()) > 0) ? 42 - s.size() : s.size() - 42;
-    n /= 2;
-    std::string title = std::string(n, '*') + s + std::string(n, '*');
-    out << title << std::endl;
-    print_params(BIN.bin_map, BIN.bin_params);
-    out << *BIN.BCOS[0];
-    out << *BIN.BCOS[1];
-    return out;
+std::ostream &operator<<(std::ostream &out, const BIN_INFO &BIN) {
+  std::string s = BIN.get_type() + " info";
+  int n = ((42 - s.size()) > 0) ? 42 - s.size() : s.size() - 42;
+  n /= 2;
+  std::string title = std::string(n, '*') + s + std::string(n, '*');
+  out << title << std::endl;
+  print_params(BIN.bin_map, BIN.bin_params);
+  out << *BIN.BCOS[0];
+  out << *BIN.BCOS[1];
+  return out;
 }
-}  // namespace FUKA_Config
-}  // namespace Kadath

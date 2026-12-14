@@ -16,6 +16,7 @@
     You should have received a copy of the GNU General Public License
     along with Kadath.  If not, see <http://www.gnu.org/licenses/>.
 */
+#include <iostream>
 #include "headcpp.hpp"
 #include "val_domain.hpp"
 #include "array.hpp"

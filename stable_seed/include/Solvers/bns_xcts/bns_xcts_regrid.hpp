@@ -3,7 +3,7 @@
  * This file is part of the KADATH library and published under
  * https://arxiv.org/abs/2103.09911
  *
- * Author:
+ * Author: 
  * Samuel D. Tootle <tootle@itp.uni-frankfurt.de>
  * L. Jens Papenfort <papenfort@th.physik.uni-frankfurt.de>
  *
@@ -21,255 +21,240 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <functional>
 
-#include "Configurator/config_binary.hpp"
-#include "FUKA_Solvers/utilities/scalar_calculations.hpp"
-#include "Solvers/fuka_syst/fuka_syst.hpp"
-#include "bco_utilities.hpp"
 #include "kadath_bin_ns.hpp"
+#include "Configurator/config_binary.hpp"
+#include "bco_utilities.hpp"
+#include "Solvers/bns_xcts/bns_separation_seed.hpp"
 
-/**
- * \addtogroup BNS_XCTS
- * \ingroup FUKA
- * @{*/
-
-namespace Kadath {
-namespace FUKA_Solvers {
-
+using namespace Kadath;
 using bin_space_t = Space_bin_ns;
 
-template <typename config_t>
-int bns_xcts_regrid(config_t& bconfig, std::string output_fname) {
-    int exit_status = EXIT_SUCCESS;
-    using namespace ::Kadath::bco_utils;
+// importer (optional): replaces Scalar::import of the seven fields (not in the
+// translated import), e.g. a version sharing the points out over MPI ranks when
+// every rank calls this; root: prints and writes the result (the other callers
+// run it on rank 0 only)
+template<typename config_t>
+int bns_xcts_regrid(config_t& bconfig, std::string output_fname,
+                    const std::function<void(Scalar&, const Scalar&)>& importer = {}, bool root = true) {
+  int exit_status = EXIT_SUCCESS;
+  auto import_field = [&](Scalar& to, const Scalar& from) { if(importer) importer(to, from); else to.import(from); };
 
-    // file containing KADATH fields must have same name as config file with only
-    // the extension being different
-    std::string kadath_filename = bconfig.space_filename();
-    if (!fs::exists(kadath_filename)) {
-        std::cerr << "File: " << kadath_filename << " not found.\n\n";
-        std::_Exit(EXIT_FAILURE);
-    }
+  //file containing KADATH fields must have same name as config file with only the extension being different
+  std::string kadath_filename = bconfig.space_filename();
+  if(!fs::exists(kadath_filename)) {
+    std::cerr << "File: " << kadath_filename << " not found.\n\n";
+    std::_Exit(EXIT_FAILURE);
+  }
 
-    FILE* fin = fopen(kadath_filename.c_str(), "r");
-    bin_space_t old_space(fin);
-    Scalar old_conf(old_space, fin);
-    Scalar old_lapse(old_space, fin);
-    Vector old_shift(old_space, fin);
-    Scalar old_logh(old_space, fin);
-    Scalar old_phi(old_space, fin);
+	FILE* fin = fopen(kadath_filename.c_str(), "r") ;
+	bin_space_t old_space(fin) ;
+  Scalar old_conf  (old_space, fin) ;
+  Scalar old_lapse (old_space, fin) ;
+  Vector old_shift (old_space, fin) ;
+  Scalar old_logh  (old_space, fin) ;
+  Scalar old_phi   (old_space, fin) ;
 
-    fclose(fin);
+	fclose(fin) ;
 
-    const std::array<int, 2> old_adapted_doms{old_space.ADAPTED1,
-                                              old_space.ADAPTED2};
+  const std::array<int, 2> old_adapted_doms{old_space.ADAPTED1, old_space.ADAPTED2};
+  const std::array<int, 2> old_nuc_doms{old_space.NS1, old_space.NS2};
 
-    std::array<const Domain_shell_outer_adapted*, 2> old_outer_adapted;
-    std::array<const Domain_shell_inner_adapted*, 2> old_inner_adapted;
+  std::array<const Domain_shell_outer_adapted*, 2> old_outer_adapted;
+  std::array<const Domain_shell_inner_adapted*, 2> old_inner_adapted;
 
-    for (int i = 0; i < 2; ++i) {
-        int const d = old_adapted_doms[i];
-        old_outer_adapted[i] = dynamic_cast<const Domain_shell_outer_adapted*>(
-            old_space.get_domain(d));
-        old_inner_adapted[i] = dynamic_cast<const Domain_shell_inner_adapted*>(
-            old_space.get_domain(d + 1));
-    }
+  for(int i = 0; i < 2; ++i){
+    int const d = old_adapted_doms[i];
+    old_outer_adapted[i] = dynamic_cast<const Domain_shell_outer_adapted*>(old_space.get_domain(d));
+    old_inner_adapted[i] = dynamic_cast<const Domain_shell_inner_adapted*>(old_space.get_domain(d+1));
+  }
 
-    int res = bconfig.set(BIN_PARAMS::BIN_RES);
-    if ((res % 2) == 0) {
-        std::cout << "New Resolution is invalid.  Must be odd (9,11,13,etc)"
-                  << std::endl;
-        std::_Exit(EXIT_FAILURE);
-    }
-    int ndim = 3;
-    int ndom = old_space.get_nbr_domains();
+  int res = bconfig.set(BIN_RES);
+  if((res % 2) == 0){
+    if(root) std::cout << "New Resolution is invalid.  Must be odd (9,11,13,etc)" << std::endl;
+    std::_Exit(EXIT_FAILURE);
+  }
+  int ndim = 3;
+	int ndom = old_space.get_nbr_domains() ;
+  
+  if(root) std::cout << "Resolution of old space: "
+    << old_space.get_domain(0)->get_nbr_points()(0) << " (r), "
+    << old_space.get_domain(0)->get_nbr_points()(1) << " (theta), "
+    << old_space.get_domain(0)->get_nbr_points()(2) << " (phi)" << std::endl;
+  if(root) std::cout << "Resolution of new space: "
+    << res << " (r), "
+    << res << " (theta), "
+    << res - 1 << " (phi)" << std::endl;
 
-    int type_coloc = old_space.get_type_base();
+  int type_coloc = old_space.get_type_base();
 
-    // start Update config vars
-    update_config_NS_radii(old_space, bconfig, old_space.ADAPTED1, NODES::BCO1);
-    update_config_NS_radii(old_space, bconfig, old_space.ADAPTED2, NODES::BCO2);
-    double r_max_tot = std::max(bconfig(BCO_PARAMS::RMID, BCO1),
-                                bconfig(BCO_PARAMS::RMID, BCO2));
+  //start Update config vars
+  std::array<double, 2> r_min;
+  double r_max_tot = 0.;
+  
+	if(root) std::cout << "Rmin/max: " << std::endl;
+  for(int i = 0; i < 2; ++i) {
+    int const dom = old_adapted_doms[i];
 
-    const double rout_sep_est =
-        (bconfig(BIN_PARAMS::DIST) / 2. - r_max_tot) / 3. + r_max_tot;
-    const double rout_max_est = gold_ratio * r_max_tot;
-    bconfig.set(BCO_PARAMS::ROUT, NODES::BCO1) = rout_sep_est;
-    // (rout_sep_est > rout_max_est) ? rout_max_est : rout_sep_est;
-    bconfig.set(BCO_PARAMS::ROUT, NODES::BCO2) =
-        bconfig(BCO_PARAMS::ROUT, NODES::BCO1);
-    const double q = bconfig.set(BIN_PARAMS::Q);
-    bconfig.set(BCO_PARAMS::MIN_SHELL_DR, NODES::BCO1) =
-        1.7 * std::pow(2.0, shell_factor / q);
-    bconfig.set(BCO_PARAMS::MIN_SHELL_DR, NODES::BCO2) =
-        bconfig(BCO_PARAMS::MIN_SHELL_DR, NODES::BCO1);
-    // end updating config vars
+    //array of {rmin, rmax}
+    auto [ rmin, rmax ] = bco_utils::get_rmin_rmax(old_space, dom);
+	  if(root) std::cout << rmin << " " << rmax << std::endl;
 
-    // create old radius scalar field
-    Scalar old_space_radius(old_space);
-    old_space_radius.annule_hard();
+    bconfig.set(RIN , i) = 0.5 * rmin; // bconfig(RIN, i); //0.5 * rmin;
+    bconfig.set(FIXED_R, i) = rmin;
+    // the inner shells (n_inner_shells) are placed below RMID (set_NS_bounds):
+    // RMID must follow the deformed surface, as in bhns_xcts_regrid, otherwise
+    // they reach outside a tidally elongated star (rmin < isolated radius)
+    bconfig.set(RMID, i) = rmin;
 
-    for (int d = 0; d < ndom; ++d) {
-        old_space_radius.set_domain(d) = old_space.get_domain(d)->get_radius();
-    }
+    r_max_tot = (rmax > r_max_tot) ? rmax : r_max_tot;
+  }
+  bconfig.set(ROUT, BCO1) = (bconfig(DIST) / 2. - r_max_tot) / 3. + r_max_tot;
+  bconfig.set(ROUT, BCO2) = (bconfig(DIST) / 2. - r_max_tot) / 3. + r_max_tot;
+  //end updating config vars
 
-    // Get adapted domain radii
-    for (int i = 0; i < 2; ++i) {
-        int const dom = old_adapted_doms[i];
-        old_space_radius.set_domain(dom) =
-            old_outer_adapted[i]->get_outer_radius();
-    }
-    old_space_radius.std_base();
-    // end create old radius scalar fields
+  //create old radius scalar field
+  Scalar old_space_radius(old_space);
+  old_space_radius.annule_hard();
 
-    std::vector<int> ns_interior_doms{
-        FUKA_Syst_tools::vector_of_domains(old_space.NS1, old_space.ADAPTED1)};
-    std::vector<int> exclusion_doms{old_space.NS2, old_space.ADAPTED1};
-    // concat domain lists together
-    std::for_each(ns_interior_doms.rbegin(),
-                  ns_interior_doms.rend(),
-                  [&exclusion_doms](auto e) {
-                      auto it = exclusion_doms.begin();
-                      exclusion_doms.insert(it, e);
-                  });
-    Scalar drPsi(compute_drPsi(old_space,
-                               old_conf,
-                               Metric_flat(old_space, old_shift.get_basis()),
-                               exclusion_doms,
-                               old_space.OUTER));
+  for(int d = 0; d < ndom; ++d){
+    old_space_radius.set_domain(d) = old_space.get_domain(d)->get_radius();
+  }
 
-    std::vector<double> out_bounds(1 + bconfig(BIN_PARAMS::OUTER_SHELLS));
-    // set reasonable radii to each stellar domain
-    std::vector<double> NS1_bounds{
-        set_arb_boundsv3(bconfig, drPsi, old_space.ADAPTED1 + 1, NODES::BCO1)};
-    std::vector<double> NS2_bounds{
-        set_arb_boundsv3(bconfig, drPsi, old_space.ADAPTED2 + 1, NODES::BCO2)};
+  //Get adapted domain radii
+  for(int i = 0; i < 2; ++i) {
+    int const dom = old_adapted_doms[i];
+    old_space_radius.set_domain(dom)   = old_outer_adapted[i]->get_outer_radius();
+    
+  }
+  old_space_radius.std_base();
+  //end create old radius scalar fields
 
-    // space needs to be able fixed to add shells
-    for (int e = 0; e < out_bounds.size(); ++e)
-        out_bounds[e] = bconfig(BIN_PARAMS::REXT) * (1. + e * 0.25);
+  std::vector<double> out_bounds(1+bconfig(OUTER_SHELLS));
+  std::vector<double> NS1_bounds(3+bconfig(NINSHELLS,BCO1));
+  std::vector<double> NS2_bounds(3+bconfig(NINSHELLS,BCO2));
 
-    std::cout << "Bounds:" << std::endl;
-    print_bounds("NS1-bounds", NS1_bounds);
-    print_bounds("NS2-bounds", NS2_bounds);
-    print_bounds("Outer", out_bounds);
+  /*space needs to be able fixed to add shells*/
+  for(int e = 0; e < out_bounds.size(); ++e)
+    out_bounds[e] = bconfig(REXT) * (1. + e * 0.25);
 
-    bin_space_t space(type_coloc,
-                      bconfig(BIN_PARAMS::DIST),
-                      NS1_bounds,
-                      NS2_bounds,
-                      out_bounds,
-                      res);
+  bco_utils::set_NS_bounds(NS1_bounds, bconfig, BCO1);
+  bco_utils::set_NS_bounds(NS2_bounds, bconfig, BCO2);
+  
+  if(root) std::cout << "Bounds:" << std::endl;
+  if(root) bco_utils::print_bounds("NS1", NS1_bounds);
+  if(root) bco_utils::print_bounds("NS2", NS2_bounds);
 
-    std::cout << "Resolution of old space: ";
-    print_constant_space_resolution(old_space);
 
-    std::cout << "Resolution of new space: ";
-    print_constant_space_resolution(space);
+  bin_space_t space (type_coloc, bconfig(DIST), NS1_bounds, NS2_bounds, out_bounds, res);
+	ndom = space.get_nbr_domains() ;
 
-    std::cout << "\nOld bounds:" << std::endl;
-    print_bounds_from_space(old_space);
+  Base_tensor basis(space, CARTESIAN_BASIS);
 
-    std::cout << "New bounds:" << std::endl;
-    print_bounds_from_space(space);
+  const std::array<int, 2> new_adapted_doms{space.ADAPTED1, space.ADAPTED2};
+  const std::array<int, 2> new_nuc_doms{space.NS1, space.NS2};
+  const std::array<double, 2> xc{space.get_domain(space.NS1)->get_center()(1), space.get_domain(space.NS2)->get_center()(1)};
 
-    ndom = space.get_nbr_domains();
+  std::array<const Domain_shell_outer_adapted*, 2> new_outer_adapted;
+  std::array<const Domain_shell_inner_adapted*, 2> new_inner_adapted;
 
-    Base_tensor basis(space, CARTESIAN_BASIS);
+  for(int i = 0; i < 2; ++i){
+    auto& d = new_adapted_doms[i];
+    new_outer_adapted[i] = dynamic_cast<const Domain_shell_outer_adapted*>(space.get_domain(d));
+    new_inner_adapted[i] = dynamic_cast<const Domain_shell_inner_adapted*>(space.get_domain(d+1));
+  }
 
-    const std::array<int, 2> new_adapted_doms{space.ADAPTED1, space.ADAPTED2};
-    const std::array<int, 2> new_nuc_doms{space.NS1, space.NS2};
-    const std::array<double, 2> xc{space.get_domain(space.NS1)->get_center()(1),
-                                   space.get_domain(space.NS2)->get_center()(
-                                       1)};
+  for(int i = 0; i < 2; ++i)
+  {
+		int const dom = old_adapted_doms[i];
 
-    std::array<const Domain_shell_outer_adapted*, 2> new_outer_adapted;
-    std::array<const Domain_shell_inner_adapted*, 2> new_inner_adapted;
+    //Updated mapping for NS
+    bco_utils::interp_adapted_mapping(new_inner_adapted[i], dom, old_space_radius);
+    bco_utils::interp_adapted_mapping(new_outer_adapted[i], dom, old_space_radius);
+    
+    //interpolate old_phi field outside of the star for import
+    bco_utils::update_adapted_field(old_phi, dom, dom+1, old_inner_adapted[i], INNER_BC);
+	}
 
-    for (int i = 0; i < 2; ++i) {
-        auto& d = new_adapted_doms[i];
-        new_outer_adapted[i] = dynamic_cast<const Domain_shell_outer_adapted*>(
-            space.get_domain(d));
-        new_inner_adapted[i] = dynamic_cast<const Domain_shell_inner_adapted*>(
-            space.get_domain(d + 1));
-    }
+  if(root) std::cout << "xc1: " << xc[0] << std::endl;
+  if(root) std::cout << "xc2: " << xc[1] << std::endl;
 
-    for (int i = 0; i < 2; ++i) {
-        int const dom = old_adapted_doms[i];
+  //start Create new fields
+  Scalar conf(space);
+  conf = 1.;
+	conf.std_base();
 
-        // Updated mapping for NS
-        interp_adapted_mapping(new_inner_adapted[i], dom, old_space_radius);
-        interp_adapted_mapping(new_outer_adapted[i], dom, old_space_radius);
+  Scalar lapse(space);
+  lapse = 1.;
+	lapse.std_base();
 
-        // Interpolate old_phi field outside of the star for import
-        update_adapted_field(old_phi,
-                             dom,
-                             dom + 1,
-                             old_inner_adapted[i],
-                             INNER_BC);
-    }
+  Vector shift(space, CON, basis);
+  for (int i = 1; i <= 3; i++)
+    shift.set(i).annule_hard();
+  shift.std_base();
 
-    std::cout << "xc1: " << xc[0] << std::endl;
-    std::cout << "xc2: " << xc[1] << std::endl;
+  Scalar logh(space);
+  logh.annule_hard();
+	logh.std_base();
 
-    // start Create new fields
-    Scalar conf(space);
-    conf = 1.;
-    conf.std_base();
+  Scalar phi(space);
+  phi.annule_hard();
+	phi.std_base();
+  //end Create new fields
 
-    Scalar lapse(space);
-    lapse = 1.;
-    lapse.std_base();
+  //start Import fields
+  if(bns_separation_seed::centers_changed(old_space, space)) {
+    // A star centre moved (DIST changed): a plain import would read the old
+    // fields at the wrong place. Translate each star with its centre instead,
+    // and move the rotation axis with them.
+    const double dcom = bns_separation_seed::mean_center_shift(old_space, space);
+    if(root) std::cout << "Translated import: separation "
+              << bns_separation_seed::separation(old_space) << " -> "
+              << bns_separation_seed::separation(space)
+              << ", NS1 centre " << bco_utils::get_center(old_space, old_space.NS1) << " -> "
+              << bco_utils::get_center(space, space.NS1)
+              << ", NS2 centre " << bco_utils::get_center(old_space, old_space.NS2) << " -> "
+              << bco_utils::get_center(space, space.NS2)
+              << ", COM shift " << dcom << std::endl;
+    bconfig.set(COM) += dcom;
+    bns_separation_seed::blend_fields(old_space, space, bconfig,
+                                      old_conf, old_lapse, old_shift, old_logh, old_phi,
+                                      conf, lapse, shift, logh, phi);
+  } else {
+  import_field(conf, old_conf);
+  import_field(lapse, old_lapse);
+  import_field(logh, old_logh);
+  import_field(phi, old_phi);
 
-    Vector shift(space, CON, basis);
-    for (int i = 1; i <= 3; i++)
-        shift.set(i).annule_hard();
-    shift.std_base();
+  import_field(shift.set(1), old_shift(1));
+  import_field(shift.set(2), old_shift(2));
+  import_field(shift.set(3), old_shift(3));
+  }
+  //end Import fields
 
-    Scalar logh(space);
-    logh.annule_hard();
-    logh.std_base();
+  //start - outside the stars: velocity potential zero, matter at its surface value
+  // (log(h_cut), 0 without a cut)
+  const double h_cut = bconfig.template eos<double>(HCUT, BCO1);
+  const double logh_surf = (h_cut > 0.) ? std::log(h_cut) : 0.;
+  auto vacuum = [&](int i) {
+    phi.set_domain(i).annule_hard();
+    if (logh_surf == 0.) logh.set_domain(i).annule_hard();
+    else logh.set_domain(i) = logh_surf;
+  };
+  for(auto& dom : new_adapted_doms)
+    vacuum(dom+1);
+  for(int i = space.OUTER; i < ndom; ++i)
+    vacuum(i);
+  //end - outside the stars
 
-    Scalar phi(space);
-    phi.annule_hard();
-    phi.std_base();
-    // end Create new fields
+  lapse.std_base();
+  conf.std_base();
+  logh.std_base();
+  shift.std_base();
+  phi.std_base();
 
-    // start Import fields
-    conf.import(old_conf);
-    lapse.import(old_lapse);
-    logh.import(old_logh);
-    phi.import(old_phi);
-
-    shift.set(1).import(old_shift.set(1));
-    shift.set(2).import(old_shift.set(2));
-    shift.set(3).import(old_shift.set(3));
-    // end Import fields
-
-    // start - set matter and velocity potential to zero outside stars
-    for (auto& dom : new_adapted_doms) {
-        phi.set_domain(dom + 1).annule_hard();
-        logh.set_domain(dom + 1).annule_hard();
-    }
-
-    for (int i = space.OUTER; i < ndom; ++i) {
-        phi.set_domain(i).annule_hard();
-        logh.set_domain(i).annule_hard();
-    }
-    // end - set phi,logh to zero outside
-
-    lapse.std_base();
-    conf.std_base();
-    logh.std_base();
-    shift.std_base();
-    phi.std_base();
-
-    bconfig.set_filename(output_fname);
-    save_to_file(space, bconfig, conf, lapse, shift, logh, phi);
-    return exit_status;
+  bconfig.set_filename(output_fname);
+  if(root) bco_utils::save_to_file(space, bconfig, conf, lapse, shift, logh, phi);
+  return exit_status;
 }
-
-/** @}*/
-}  // namespace FUKA_Solvers
-}  // namespace Kadath

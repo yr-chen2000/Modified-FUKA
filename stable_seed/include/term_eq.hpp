@@ -113,8 +113,11 @@ class Term_eq : public MemoryMappable {
 
         double get_val_d() const ; ///< @return the double value.
         double get_der_d() const ; ///< @return the double variation.
-        Tensor get_val_t() const ; ///< @return the tensorial value.
-        Tensor get_der_t() const ; ///< @return the tensorial variation.
+        /// @return the tensorial value. (A reference: callers that only read it, e.g. its valence
+        /// in Metric::manipulate_ind for every covariant derivative of a Jacobian column, copied
+        /// the whole tensor over all domains when it was returned by value.)
+        const Tensor& get_val_t() const ;
+        const Tensor& get_der_t() const ; ///< @return the tensorial variation (a reference).
 	/**
 	* @return a pointer on the tensorial value.
 	*/
@@ -183,6 +186,7 @@ class Term_eq : public MemoryMappable {
 	friend Term_eq operator+ (double, const Term_eq&) ;
 	friend Term_eq operator- (const Term_eq&) ;
 
+	friend class Ope_import ;
 	friend class Ope_lap ;
 	friend class Ope_lap2 ;
 	friend class Ope_dn ;

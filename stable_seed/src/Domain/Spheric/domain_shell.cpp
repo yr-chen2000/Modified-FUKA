@@ -39,8 +39,7 @@ Domain_shell::Domain_shell (int num, int ttype, double rint, double rext, const 
 Domain_shell::Domain_shell (const Domain_shell& so) : Domain(so), alpha(so.alpha), 
 						beta(so.beta), center(so.center){}
 
-Domain_shell::Domain_shell (const Domain_shell& so, bool import) : Domain(so, import), alpha(so.alpha), 
-						beta(so.beta), center(so.center){}
+
 
 Domain_shell::Domain_shell (int num, FILE* fd) : Domain(num, fd), center(fd) {
 	fread_be (&alpha, sizeof(double), 1, fd) ;

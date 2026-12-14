@@ -102,7 +102,7 @@ inline double Cold_Table_t<extra_vars,interp_t>::rho__press_cold(double &press_c
   };
 
   auto lrho =
-      zero_brent<>(1.001 * log(rhomin), 0.999 * log(rhomax), 1.0e-13, func);
+      zero_brent<>(log(rhomin), 0.999 * log(rhomax), 1.0e-13, func);
 
   return exp(lrho);
 }

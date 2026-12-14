@@ -79,3 +79,8 @@ Term_eq Ope_id::action() const {
 	}
 }
 }
+
+namespace Kadath {
+void Ope_id::collect_targets (std::vector<const Term_eq*>& out) const {
+	out.push_back(target) ;
+}}

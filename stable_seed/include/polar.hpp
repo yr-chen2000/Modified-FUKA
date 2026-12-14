@@ -59,7 +59,6 @@ class Domain_polar_nucleus : public Domain {
   */
   Domain_polar_nucleus (int nim, int ttype, double radius, const Point& cr, const Dim_array& nbr) ;
   Domain_polar_nucleus (const Domain_polar_nucleus& so) ; ///< Copy constructor.
-  Domain_polar_nucleus (const Domain_polar_nucleus& so, bool import) ; ///< Copy constructor.
   /**
   * Constructor from a file
   * @param num : number of the domain (used by the \c Space).
@@ -110,6 +109,7 @@ class Domain_polar_nucleus : public Domain {
      virtual Val_domain srdr (const Val_domain&) const ;
      virtual double integrale (const Val_domain&) const ;
      virtual double integ_volume (const Val_domain&) const ;
+     virtual double integ_plane (const Val_domain&) const ;
 
    
      virtual double val_boundary (int, const Val_domain&, const Index&) const ;
@@ -117,7 +117,6 @@ class Domain_polar_nucleus : public Domain {
      virtual Val_domain der_normal (const Val_domain&, int) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -239,7 +238,6 @@ class Domain_polar_shell : public Domain {
   */
   Domain_polar_shell (int num, int ttype, double r_int, double r_ext, const Point& cr, const Dim_array& nbr) ;
   Domain_polar_shell (const Domain_polar_shell& so) ; ///< Copy constructor.
-  Domain_polar_shell (const Domain_polar_shell& so, bool import) ; ///< Copy constructor.
 
   /**
   * Constructor from a file
@@ -291,13 +289,13 @@ class Domain_polar_shell : public Domain {
      virtual Val_domain div_xp1 (const Val_domain&) const ; 
      virtual double integrale (const Val_domain&) const ;
      virtual double integ_volume (const Val_domain&) const ;
+     virtual double integ_plane (const Val_domain&) const ;
 
      virtual void find_other_dom (int, int, int&, int&) const ;     
      virtual Val_domain der_normal (const Val_domain&, int) const ;
      virtual double val_boundary (int, const Val_domain&, const Index&) const ;
      
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.
@@ -411,7 +409,6 @@ class Domain_polar_compact : public Domain {
   */
   Domain_polar_compact (int num, int ttype, double r_int, const Point& cr, const Dim_array& nbr) ;
   Domain_polar_compact (const Domain_polar_compact& so) ; ///< Copy constructor.
-  Domain_polar_compact (const Domain_polar_compact& so, bool import) ; ///< Copy constructor.
  /**
   * Constructor from a file
   * @param num : number of the domain (used by the \c Space).
@@ -472,7 +469,7 @@ class Domain_polar_compact : public Domain {
      virtual Val_domain div_xp1 (const Val_domain&) const ; 
      virtual double integrale (const Val_domain&) const ;
      virtual double integ_volume (const Val_domain&) const ;
-     virtual void set_val_inf (Val_domain& so, double xx) const ;    
+          virtual void set_val_inf (Val_domain& so, double xx) const ;    
 
      virtual void find_other_dom (int, int, int&, int&) const ;     
      virtual Val_domain der_normal (const Val_domain&, int) const ;
@@ -480,7 +477,6 @@ class Domain_polar_compact : public Domain {
      virtual double val_boundary (int, const Val_domain&, const Index&) const ;
 
      virtual int nbr_unknowns (const Tensor&, int) const ;
-     virtual void zero_null_theta_mode (Tensor&, int) const ;
 	/**
 	* Computes the number of true unknowns of a \c Val_domain.
 	* It takes into account the various symmetries and regularity conditions to determine the precise number of degrees of freedom.

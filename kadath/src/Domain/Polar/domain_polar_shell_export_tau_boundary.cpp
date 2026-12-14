@@ -38,8 +38,6 @@ void Domain_polar_shell::export_tau_val_domain_boundary (const Val_domain& so, i
 	int baset = (*so.get_base().bases_1d[1]) (0) ;
 	for (int j=0 ; j<nbr_coefs(1) ; j++) {
 		pos_cf.set(1) = j ;
-		if (is_null_theta_mode (baset, mquant, j, nbr_coefs(1)))
-			continue ;
 		switch (baset) {
 			case COS_EVEN:
 				if (mquant==0) {

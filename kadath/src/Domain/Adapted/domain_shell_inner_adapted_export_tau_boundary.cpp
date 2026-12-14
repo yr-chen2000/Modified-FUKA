@@ -43,10 +43,9 @@ void Domain_shell_inner_adapted::export_tau_val_domain_boundary (const Val_domai
 			int baset = (*so.get_base().bases_1d[1]) (k) ;
 			for (int j=0 ; j<nbr_coefs(1) ; j++) {
 				pos_cf.set(1) = j ;
-				if (is_null_theta_mode (baset, k/2, j, nbr_coefs(1)))
-					continue ;
 				switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (j>=nbr_coefs(1)-drop_cos_even_nyquist_n())) break ;
 						if (k<kmin) {
 								sec.set(pos_sec) = val_boundary(bound, so, pos_cf) ;
 								pos_sec ++ ;

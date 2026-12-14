@@ -22,7 +22,15 @@
 #include "array.hpp"
 #include "array.hpp"
 
+#include "line_traversal.hpp"
 namespace Kadath {
+int drop_cos_even_nyquist_n() {
+	static const int val = (getenv("KADATH_DROP_COS_EVEN_NYQUIST")!=0x0) ? atoi(getenv("KADATH_DROP_COS_EVEN_NYQUIST")) : 0 ;
+	return (val>0) ? val : 0 ;
+}
+bool drop_cos_even_nyquist() {
+	return drop_cos_even_nyquist_n()>0 ;
+}
 void coef_1d (int, Array<double>&) ;
 
 void Base_spectral::coef_dim (int dim, int nbr_coef, Array<double> *& inout) const {
@@ -31,63 +39,26 @@ void Base_spectral::coef_dim (int dim, int nbr_coef, Array<double> *& inout) con
 	res_out.set(dim) = nbr_coef ;
 	Array<double> res (res_out) ;
 
-	int after = 1 ;
-	for (int i=0 ; i<dim ; i++)
-		after *= inout->get_size(i) ;
-
-	int before = 1 ;
-	for (int i=dim+1 ; i<ndim ; i++)
-	    before *= inout->get_size(i) ;
-
 	int nbr_conf = inout->get_size(dim) ;
 	int nbr = (nbr_coef > nbr_conf) ? nbr_coef : nbr_conf ;
+	std::vector<int> sizes(ndim) ;
+	for (int d=0 ; d<ndim ; d++) sizes[d] = inout->get_size(d) ;
 
 	Index index_base (bases_1d[dim]->get_dimensions()) ;
-
-	Index demarre_conf (inout->get_dimensions()) ;
-	Index demarre_coef (res_out) ;
-
-	Index loop_before_conf (inout->get_dimensions()) ;
-	Index loop_before_out (res_out) ;
-
-	Index lit_in (inout->get_dimensions()) ;
-	Index put_out (res_out) ;
-	
 	Array<double> tab_1d (nbr) ;
-
-	// Loop on dimensions before 
-	for (int i=0 ; i<before ; i++) {
-	    
-	     demarre_conf = loop_before_conf ;
-	     demarre_coef = loop_before_out ;
-	    // On get la base
-	    
-	    int base = (*bases_1d[dim])(index_base) ;
-	    // Loop on dimensions after :
-	    for (int j=0 ; j<after ; j++) {
-	    
-	    	lit_in = demarre_conf ;
-	    	for (int k=0 ; k<nbr_conf ; k++) {
-	        	tab_1d.set(k) = (*inout)(lit_in) ;
-			lit_in.inc(after) ;
-			}
-			
-		// Transformation
-		coef_1d(base, tab_1d) ;
-		
-		// On range :
-		put_out = demarre_coef ;
-		for (int k=0 ; k<nbr_coef ; k++) {
-		    res.set(put_out) = tab_1d(k) ;
-		    put_out.inc(after) ;
-		}
-		demarre_conf.inc() ;
-		demarre_coef.inc() ;
-        	}
-		index_base.inc() ;
-		loop_before_conf.inc(1, dim+1) ;
-		loop_before_out.inc(1, dim+1) ;
-	}
+	const double* pin = inout->get_data() ;
+	double* pout = res.set_data() ;
+	double* tab = tab_1d.set_data() ;
+	int stin = 0, stout = 0, base = 0 ;
+	bool first = true ;
+	for_each_line(ndim, sizes.data(), dim, nbr_coef, stin, stout,
+	  [&]() { if (!first) index_base.inc() ; first = false ; base = (*bases_1d[dim])(index_base) ; },
+	  [&](int oi, int oo) {
+	    for (int k=0 ; k<nbr_conf ; k++) tab[k] = pin[oi + k*stin] ;
+	    // Transformation
+	    coef_1d(base, tab_1d) ;
+	    for (int k=0 ; k<nbr_coef ; k++) pout[oo + k*stout] = tab[k] ;
+	  }) ;
 	
 	delete inout ;
 	inout = new Array<double>(res) ;

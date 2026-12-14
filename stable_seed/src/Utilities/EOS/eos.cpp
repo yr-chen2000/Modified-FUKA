@@ -23,7 +23,7 @@
 
 using namespace Kadath::Margherita;
 
-// storage for static members
+// storage for static members (Cold_PWPoly)
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::k_tab;
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::gamma_tab;
 std::array<double, Cold_PWPoly::max_num_pieces> Cold_PWPoly::rho_tab;

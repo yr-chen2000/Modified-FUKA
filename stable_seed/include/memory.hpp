@@ -28,19 +28,10 @@
 #include <vector>
 #include <memory>
 #include <algorithm>
-#include <array>
 
 // only do this if really necessary, e.g. using an Intel compiler not capable of compiling the flat_hash_map below
 // this is slower than the hash map
-// #define KADATH_VECTORMAP
-
-// Only use this for exporting!
-// "bad" hack to enable multi-threaded interpolation
-// #define DEFAULT_KAD_MEM
-
-#ifdef DEFAULT_KAD_MEM
-#define KADATH_VECTORMAP
-#endif
+//#define KADATH_VECTORMAP
 
 #ifndef KADATH_VECTORMAP
 #include "implementation/flat_hash_map.hpp"
@@ -68,16 +59,12 @@ class coef_mem {
 
   public:
     static double* get_mem(size_t const num, size_t const len) {
-      #ifndef DEFAULT_KAD_MEM
       if(len > lengths[num]) {
       	mem_ptrs[num].reset(new double[len]);
 
         lengths[num] = len;
       }
       return mem_ptrs[num].get();
-      #else
-      return new double [len];
-      #endif
     }
 };
 
@@ -110,7 +97,6 @@ class MemoryMapper {
 
   public:
 
-    #ifndef DEFAULT_KAD_MEM
     static void* get_memory(size_t const sz) {
 
       if(sz == 0)
@@ -171,31 +157,9 @@ class MemoryMapper {
     static void release_memory(void* raw_mem_ptr, size_t const sz) {
       release_memory(raw_mem_ptr, sz * sizeof(T));
     }
-    #else
-
-    template<typename T>
-    static T* get_memory(size_t const sz) {
-      return static_cast<T*>(std::malloc(sz * sizeof(T)));
-    }
-   
-    template<typename T>
-    static void release_memory(T* raw_mem_ptr, size_t const sz) {
-      if(raw_mem_ptr == nullptr)
-        return;
-      delete raw_mem_ptr ;
-    }
-    template<typename T, size_t ary_sz>
-    static void release_memory(T (*mem_ptr)[ary_sz], size_t const sz) {
-      for(auto i = 0; i < ary_sz; ++i) {
-        delete mem_ptr[i];
-      }
-      delete [] mem_ptr ;
-    }
-    #endif
 };
 
 struct MemoryMappable {
-  #ifndef DEFAULT_KAD_MEM
   void* operator new(size_t sz)
   {
     return MemoryMapper::get_memory(sz);
@@ -215,7 +179,6 @@ struct MemoryMappable {
   {
     MemoryMapper::release_memory(mem_ptr, sz);
   }
-  #endif
 };
 }
 #endif

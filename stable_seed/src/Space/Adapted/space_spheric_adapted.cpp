@@ -98,40 +98,6 @@ Space_spheric_adapted::Space_spheric_adapted (FILE* fd) {
 	pshell_inner->vars_to_terms() ;
 }
 
-Space_spheric_adapted::Space_spheric_adapted (Space_spheric_adapted const & sp) {
-	// Copy Space values
-  nbr_domains = sp.nbr_domains;
-  ndim = sp.ndim;
-  type_base = sp.type_base;
-  
-  // Initialize Domain array
-  domains = new Domain* [nbr_domains] ;
-
-  // Copy Nucleus - easy
-  const Domain_nucleus* d_nuc = dynamic_cast<const Domain_nucleus*> (sp.get_domain(0)) ;
-  domains[0] = new Domain_nucleus(*d_nuc, true);
-  
-  const Domain_shell_outer_adapted* pouter = dynamic_cast<const Domain_shell_outer_adapted*> (sp.get_domain(1)) ;
-  domains[1] = new Domain_shell_outer_adapted(*this, *pouter) ;
-  const Domain_shell_inner_adapted* pinner = dynamic_cast<const Domain_shell_inner_adapted*> (sp.get_domain(2)) ;
-  domains[2] = new Domain_shell_inner_adapted(*this, *pinner) ;
-  
-  for (int i=3 ; i<nbr_domains-1 ; i++) {
-    const Domain_shell* d_shell = dynamic_cast<const Domain_shell*> (sp.get_domain(i)) ;
-    domains[i] = new Domain_shell(*d_shell, true) ;
-  }
-	// Compactified
-  const Domain_compact* d_compact = dynamic_cast<const Domain_compact*> (sp.get_domain(nbr_domains-1)) ;
-	domains[nbr_domains-1] = new Domain_compact(*d_compact, true) ;  
-	
-  const Domain_shell_outer_adapted* pouter_1 = dynamic_cast<const Domain_shell_outer_adapted*> (domains[1]) ;
-  pouter_1->vars_to_terms() ;
-  pouter_1->update() ;
-  const Domain_shell_inner_adapted* pinner_1 = dynamic_cast<const Domain_shell_inner_adapted*> (domains[2]) ;
-  pinner_1->vars_to_terms() ;
-  pinner_1->update() ;
-}
-
 Space_spheric_adapted::~Space_spheric_adapted() {
   const Domain_shell_outer_adapted* pshell_outer = dynamic_cast<const Domain_shell_outer_adapted*> (domains[1]) ;
   pshell_outer->del_deriv() ;

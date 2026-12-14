@@ -22,9 +22,17 @@
 #include "matrice.hpp"
 #include "scalar.hpp"
 #include "metric.hpp"
+#include "ope_eq.hpp"
 #include "array.hpp"
+#include "block_lu.hpp"
 
 #include <chrono>
+#include <map>
+#include <vector>
+#include <cstdlib>
+#include <cmath>
+#include <algorithm>
+#include <string>
 #include <fstream>
 
 namespace Kadath {
@@ -38,6 +46,8 @@ extern "C" {
     void descinit_ (int*, int*, int*, int*, int* , int*, int*, int*, int*, int*);
 
     void pdgesv_ (int*, int*, double*, int*, int*, int*, int*, double*, int*, int*, int*, int*);
+    void pdgetrf_ (int*, int*, double*, int*, int*, int*, int*, int*);
+    void pdgetrs_ (char*, int*, int*, double*, int*, int*, int*, int*, double*, int*, int*, int*, int*);
     void pdtran_ (int*, int*, double*, double*, int*, int*, int*, double*, double*, int*, int*, int*);
     void pdgemv_ (char*, int*, int*, double*, double*, int*, int*, int*, double*, int*, int*, int*, int*, double*, double*, int*, int*, int*, int*);
     void pdgemm_ (char* transa, char* transb, int* m, int* n, int* k, double* alpha, double* a, int* ia, int* ja, int* desc_a, double* b, int* ib, int* jb, int* desc_b, double* beta, double* c, int* ic, int* jc, int* desc_c);
@@ -62,6 +72,14 @@ void split_2d (int target, int& low, int& up) {
   low = target / up;
 }
 
+// the compute grid: KADATH_GRID_NPROW x KADATH_GRID_NPCOL when given (product nproc), else split_2d
+void compute_grid (int nproc, int& nprow, int& npcol) {
+  const char* r = std::getenv("KADATH_GRID_NPROW");
+  const char* c = std::getenv("KADATH_GRID_NPCOL");
+  if(r && c && std::atoi(r) > 0 && std::atoi(c) > 0 && std::atoi(r) * std::atoi(c) == nproc) { nprow = std::atoi(r); npcol = std::atoi(c); }
+  else split_2d(nproc, nprow, npcol);
+}
+
 bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SOLVER solver) {
 	// rank and nproc from MPI :
 	int rank, nproc;
@@ -72,6 +90,11 @@ bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SO
 	Array<double> second (sec_member());
 	Array<double> abs_errs(check_equations());
   error = max(abs_errs);
+
+  // All ranks must agree on the convergence verdict: the per-rank round-off
+  // spread in the residual makes the error < precision test diverge exactly
+  // at the tolerance, deadlocking the collectives below (from ns2d).
+  MPI_Allreduce(MPI_IN_PLACE, &error, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
 
 	if (rank==0) {
     if(abs_errs.nbr != eq_list.size() + eq_int_list.size()) {
@@ -145,25 +168,23 @@ bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SO
   int prow_in, pcol_in;
   blacs_gridinfo_ (&ictxt_in, &nprow_in, &npcol_in, &prow_in, &pcol_in);
 
+  // ScaLAPACK block sizes: KADATH_BSIZE on the compute grid (else 256, halved while nproc * bsize > m),
+  // KADATH_INPUT_BSIZE on the 1-d input grid (else bsize)
   int bsize = 256;
+  if(const char* e = std::getenv("KADATH_BSIZE")) { if(std::atoi(e) > 0) bsize = std::atoi(e); }
+  else while(nproc * bsize > m) bsize = bsize / 2;
+  int bsize_in = bsize;
+  if(const char* e = std::getenv("KADATH_INPUT_BSIZE")) if(std::atoi(e) > 0) bsize_in = std::atoi(e);
+  if(rank == 0 && bsize < 64) std::cout << "Block size is " << bsize << ", consider lowering the number of cores." << std::endl;
 
-  while(nproc * bsize > m)
-    bsize = bsize / 2;
-
-  if(rank == 0) {
-    if(bsize < 64) {
-      std::cout << "Block size is " << bsize << ", consider lowering the number of cores." << std::endl;
-    }
-  }
-
-  // local row and col extent
-	int nrow_in = numroc_ (&m, &bsize, &prow_in, &zero_i, &nprow_in);
-	int ncol_in = numroc_ (&n, &bsize, &pcol_in, &zero_i, &npcol_in);
+  // local row and col extent for the 1D input grid that computes Jacobian columns
+	int nrow_in = numroc_ (&m, &bsize_in, &prow_in, &zero_i, &nprow_in);
+	int ncol_in = numroc_ (&n, &bsize_in, &pcol_in, &zero_i, &npcol_in);
 
   // collect global columns assigned to this proc, covers full rows because of the linear process grid above
   std::vector<int> globcol_in;
   for(int j = 1; j <= ncol_in; ++j)
-    globcol_in.push_back(indxl2g_(&j,&bsize,&pcol_in,&zero_i,&npcol_in) - 1);
+    globcol_in.push_back(indxl2g_(&j,&bsize_in,&pcol_in,&zero_i,&npcol_in) - 1);
 
   auto begin = std::chrono::system_clock::now();
 
@@ -189,15 +210,13 @@ bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SO
 
   // descriptor of J
   Array<int> J_desc_in(9);
-  descinit_ (J_desc_in.set_data(), &m, &n, &bsize, &bsize, &zero_i, &zero_i, &ictxt_in, &nrow_in, &info);
+  descinit_ (J_desc_in.set_data(), &m, &n, &bsize_in, &bsize_in, &zero_i, &zero_i, &ictxt_in, &nrow_in, &info);
 
   // create the compute processor grid
 	int ictxt;
 
-  // processor grid extents
-  int nprow;
-  int npcol;
-  split_2d(nproc, nprow, npcol);
+  int nprow, npcol;
+  compute_grid(nproc, nprow, npcol);
 
   // init context
   sl_init_ (&ictxt, &nprow, &npcol);
@@ -409,6 +428,7 @@ bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SO
 
 	for (int i=0 ; i<nvar ; i++)
 		*var[i] = *old_fields[i] - *var[i];
+	zero_dropped_nyquist_vars() ;
 
 	for (int i=0 ; i<nvar_double ; i++)
 		*var_double[i] = old_var_double[i] - *var_double[i];
@@ -427,6 +447,469 @@ bool System_of_eqs::do_newton(double precision, double& error, System_of_eqs::SO
 
 	return false;
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Cached dense LU solve (2026-09-25, for the self-consistent-field solver).
+//
+// do_linear_cached(precision, error, tag, rebuild):
+//   rebuild = true : assemble the Jacobian as do_newton does, LU-factor it
+//                    (pdgetrf) and KEEP the distributed factors, pivots,
+//                    descriptors and BLACS grid under `tag`;
+//   rebuild = false: reuse the stored factors: only the residual is evaluated
+//                    and one back-substitution (pdgetrs) is done.
+// In both cases the correction is applied to the unknowns (like a Newton
+// step). For a LINEAR system the step is exact; for a nonlinear one this is a
+// chord (frozen-Jacobian) iteration. The stored factors are only valid while
+// the system keeps the same unknown layout (same space, resolution and set
+// of variables); the caller must rebuild after any regrid.
+// release_cached_lu(tag) frees the factors and the BLACS grid.
+// ---------------------------------------------------------------------------
+namespace {
+struct Cached_lu {
+  int n = 0, bsize = 0, nprow = 0, npcol = 0, prow = 0, pcol = 0, ictxt = -1, nrow = 0, ncol = 0;
+  Array<double>* J = nullptr;
+  Array<int>* J_desc = nullptr;
+  Array<int>* ipiv = nullptr;
+  std::vector<int> n_elements, disp;
+  bool valid = false;
+  // the factors by blocks (Block_lu) instead of the dense ones, when the Jacobian has the
+  // structure; block_off: it has not (found at the first attempt)
+  Block_lu* block = nullptr;
+  bool block_off = false;
+  void drop() {   // frees the factors
+    if(!valid) return;
+    if(block) { delete block; block = nullptr; }
+    else { delete J; delete J_desc; delete ipiv; blacs_gridexit_(&ictxt); }
+    valid = false;
+  }
+  // chord backtracking: the last correction applied by do_linear_cached, the
+  // fraction of it currently applied, the residual of the state it was
+  // computed from (the best accepted state) and the number of step halvings
+  Array<double>* X_last = nullptr;
+  double alpha = 0., last_err = -1.;
+  int nback = 0;
+};
+std::map<int, Cached_lu>& cached_lus() { static std::map<int, Cached_lu> m; return m; }
+}
+
+void System_of_eqs::release_cached_lu(int tag) {
+  auto it = cached_lus().find(tag);
+  if(it == cached_lus().end()) return;
+  Cached_lu& c = it->second;
+  c.drop();
+  delete c.X_last;
+  cached_lus().erase(it);
+}
+
+namespace {
+std::map<int, System_of_eqs::Cached_lu_stats>& lu_stats() { static std::map<int, System_of_eqs::Cached_lu_stats> m; return m; }
+}
+const System_of_eqs::Cached_lu_stats& System_of_eqs::cached_lu_stats(int tag) { return lu_stats()[tag]; }
+
+void System_of_eqs::reset_cached_step(int tag) {
+  auto it = cached_lus().find(tag);
+  if(it == cached_lus().end()) return;
+  it->second.alpha = 0.; it->second.last_err = -1.; it->second.nback = 0;
+}
+
+bool System_of_eqs::do_linear_cached(double precision, double& error, int tag, bool rebuild, double rebuild_above) {
+  return do_linear_cached_impl(precision, error, tag, rebuild, rebuild_above, false);
+}
+
+void System_of_eqs::rebuild_cached_lu(int tag, double& error) {
+  do_linear_cached_impl(0., error, tag, true, -1., true);
+}
+
+bool System_of_eqs::do_linear_cached_impl(double precision, double& error, int tag, bool rebuild, double rebuild_above, bool factorize_only) {
+  int rank, nproc;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &nproc);
+  Cached_lu& c = cached_lus()[tag];
+  int n = nbr_unknowns;
+  static const bool cached_timing = std::getenv("KADATH_CACHED_TIMING") != nullptr;
+  // apply a correction Y to the unknowns exactly as a Newton step does (var -= Y)
+  auto apply = [&](const Array<double>& Y) {
+    int conte = 0;
+    espace.xx_to_vars_variable_domains(this, Y, conte);
+    std::vector<double> old_var_double(nvar_double);
+    for(int i = 0; i < nvar_double; i++) old_var_double[i] = *var_double[i];
+    std::vector<Tensor*> old_fields(nvar);
+    for(int i = 0; i < nvar; i++) old_fields[i] = new Tensor(*var[i]);
+    xx_to_vars(Y, conte);
+    for(int i = 0; i < nvar; i++) { *var[i] = *old_fields[i] - *var[i]; delete old_fields[i]; }
+    zero_dropped_nyquist_vars();
+    for(int i = 0; i < nvar_double; i++) *var_double[i] = old_var_double[i] - *var_double[i];
+  };
+  // rank 0 reports the residual and the equation carrying its largest entry
+  auto report = [&](const Array<double>& second) {
+    if(rank != 0 || !cached_timing) return;
+    std::cout << "  [cached tag " << tag << "] residual = " << error;
+    int i_max = 0;
+    for(int i = 1; i < second.get_size(0); ++i) if(fabs(second(i)) > fabs(second(i_max))) i_max = i;
+    if(i_max < neq_int) {
+      if(i_max < (int) eq_int_list.size()) { auto [eq_s, dom, bnd] = eq_int_list[i_max]; std::cout << "  (" << eq_s << " dom " << dom << " bc " << bnd << ")"; }
+    } else {
+      int pos = neq_int;
+      for(int i = 0; i < neq; ++i) {
+        const int nc = eq[i]->get_n_cond_tot();
+        if(i_max < pos + nc) { if(i < (int) eq_list.size()) { auto [eq_s, dom, bnd] = eq_list[i]; std::cout << "  (" << eq_s << " dom " << dom << " bc " << bnd << ")"; } break; }
+        pos += nc;
+      }
+    }
+    std::cout << std::endl;
+  };
+  // KADATH_PAR_RESIDUAL=1: the residual with the equations shared out among the ranks
+  // (sec_member_distributed) whenever the stored factors are reused; a full evaluation precedes
+  // any Jacobian assembly. KADATH_CACHED_TIMING: the residuals and solves printed.
+  static const bool par_residual = std::getenv("KADATH_PAR_RESIDUAL") && std::atoi(std::getenv("KADATH_PAR_RESIDUAL")) == 1;
+  Cached_lu_stats& st = lu_stats()[tag];
+  bool last_full = false;   // (the last residual was a full evaluation on every rank)
+  auto residual = [&](bool distributed) {
+    auto t0 = std::chrono::system_clock::now();
+    ++st.n_resid;
+    last_full = !(par_residual && distributed);
+    if(par_residual && distributed) {
+      Array<double> r(sec_member_distributed());
+      st.t_resid += elapsed_time(t0);
+      if(cached_timing && rank == 0) std::cout << "  [cached tag " << tag << "] residual (distributed) " << elapsed_time(t0) << " s" << std::endl;
+      return r;
+    }
+    vars_to_terms();
+    Array<double> r(sec_member());
+    MPI_Bcast(r.set_data(), r.get_size(0), MPI_DOUBLE, 0, MPI_COMM_WORLD);
+    st.t_resid += elapsed_time(t0);
+    if(cached_timing && rank == 0) std::cout << "  [cached tag " << tag << "] residual (full) " << elapsed_time(t0) << " s" << std::endl;
+    return r;
+  };
+  // residual of the current state, identical on all ranks
+  auto evaluate = [&](Array<double>& second) {
+    Array<double> fresh(residual(false));
+    for(int i = 0; i < fresh.get_size(0); ++i) second.set(i) = fresh(i);
+    error = max(fabs(second));
+    report(second);
+  };
+  // the residual (and every return branch below) must be identical on all ranks
+  Array<double> second(residual(c.valid && !rebuild));
+  error = max(fabs(second));
+  report(second);
+  // ---- chord backtracking: if the (fraction of the) correction applied by the
+  // previous call increased the residual, halve it (up to 3 times); when that
+  // fails, restore the best state and refactorise there
+  const bool have_step = !factorize_only && c.X_last && c.X_last->get_size(0) == n && c.last_err >= 0. && c.alpha > 0.;
+  if(have_step && error > c.last_err) {
+    // also when a new Jacobian is requested (full Newton far from the solution): the
+    // restore below undoes the step only to first order when the domains moved with
+    // it (field f + dR d_r f), so it must follow the halvings, not a full step
+    if(c.nback < 3) {
+      Array<double> Y(n);
+      for(int i = 0; i < n; ++i) Y.set(i) = -0.5 * c.alpha * (*c.X_last)(i);
+      apply(Y);
+      c.alpha *= 0.5; ++c.nback;
+      if(rank == 0) std::cout << "  [cached tag " << tag << "] residual above the last accepted " << c.last_err << ": backtracking to " << c.alpha << " of the last correction" << std::endl;
+      return false;
+    }
+    Array<double> Y(n);
+    for(int i = 0; i < n; ++i) Y.set(i) = -c.alpha * (*c.X_last)(i);
+    apply(Y);
+    c.alpha = 0.; c.nback = 0;
+    rebuild = true;
+    if(rank == 0) std::cout << "  [cached tag " << tag << "] backtracking failed: restoring the state with residual " << c.last_err << " and refactorising" << std::endl;
+    evaluate(second);
+  }
+  c.last_err = error; c.nback = 0;
+  if(error < precision) return true;
+  if(rebuild_above > 0. && error > rebuild_above) rebuild = true;
+  // (a distributed residual leaves the numbers of conditions of an equation unknown on
+  // the ranks that did not apply it: on a new system the columns of the assembly then
+  // overflowed there)
+  if((rebuild || !c.valid || c.n != n) && !last_full) evaluate(second);
+  int m = second.get_size(0);
+  if(n != m) {
+    if(rank == 0) std::cerr << "do_linear_cached: nbr equations " << m << " != nbr unknowns " << n << std::endl;
+    abort();
+  }
+  int zero_i = 0, one_i = 1, info = 0;
+  if(rebuild || !c.valid || c.n != n) {
+    c.drop();
+    auto begin = std::chrono::system_clock::now();
+    // ---- factors by blocks: the unknowns of a domain enter the bulk equations of that
+    // domain only (Block_lu). KADATH_CACHED_BLOCK: smallest system it is tried for
+    // (20000; 0: never). The dense path below when the matrix has not the structure.
+    static const int block_min = std::getenv("KADATH_CACHED_BLOCK") ? std::atoi(std::getenv("KADATH_CACHED_BLOCK")) : 20000;
+    if(block_min > 0 && n >= block_min && !c.block_off) {
+      // unknowns: those of the variable domains and the scalars (no block), then the
+      // fields, variable by variable and domain by domain (xx_to_vars)
+      std::vector<int> col_block(n, -1);
+      int pos = espace.nbr_unknowns_from_variable_domains() + nvar_double;
+      for(int i = 0; i < nvar; ++i)
+        for(int dd = dom_min; dd <= dom_max; ++dd)
+          for(int k = espace.get_domain(dd)->nbr_unknowns(*var[i], dd); k > 0; --k) col_block[pos++] = dd - dom_min;
+      static const bool colj_cache_b = !(std::getenv("KADATH_COLJ_CACHE") && std::atoi(std::getenv("KADATH_COLJ_CACHE")) == 0);
+      ++Colj_context::epoch;
+      Colj_context::active = colj_cache_b;
+      c.block = new Block_lu;
+      const bool built = (pos == n) && c.block->build(n, col_block, [&](int j) { return do_col_J(j); });
+      Colj_context::active = false;
+      if(built) {
+        c.valid = true; c.n = n;
+        ++st.n_factor; st.n = n; st.t_columns += c.block->t_columns; st.t_redist += c.block->t_blocks; st.t_lu += c.block->t_border;
+        if(rank == 0) std::cout << "  [cached tag " << tag << "] assembled and factorised n=" << n << " by blocks in " << elapsed_time(begin)
+                                << " s (Jacobian columns " << c.block->t_columns << " s, " << c.block->n_blocks << " blocks up to "
+                                << c.block->m_max << " " << c.block->t_blocks << " s [to the owners " << c.block->t_route << ", factorisation "
+                                << c.block->t_factor << ", border columns " << c.block->t_spread << "], border system " << c.block->n_border << " "
+                                << c.block->t_border << " s)" << std::endl;
+      } else {
+        delete c.block; c.block = nullptr; c.block_off = true;
+        if(rank == 0) std::cout << "  [cached tag " << tag << "] no block structure: dense factors" << std::endl;
+      }
+    }
+    if(!c.valid) {
+    // ---- assembly on a 1-d input grid (full columns per rank)
+    int ictxt_in, nprow_in = 1, npcol_in = nproc, prow_in, pcol_in;
+    sl_init_(&ictxt_in, &nprow_in, &npcol_in);
+    blacs_gridinfo_(&ictxt_in, &nprow_in, &npcol_in, &prow_in, &pcol_in);
+    // block size of the compute grid: small blocks balance pdgetrf over the ranks
+    // (shift system n = 101202 on 16 x 20 ranks: 128 s with 256, 95 s with 128, 77 s
+    // with 64, 73 s with 32; perf/lu_scan, 2026-09-30)
+    int bsize = 32;
+    if(const char* e = std::getenv("KADATH_BSIZE")) { int b = std::atoi(e); if(b > 0) bsize = b; }
+    else { while(nproc * bsize > m && bsize > 1) bsize /= 2; }
+    // columns dealt out one by one (block 1): with blocks of bsize the ranks got 0.5 to
+    // 1 block more than the average, and columns in the bispheric domains cost more,
+    // so the slowest rank took 1.6x the mean (P system, 160 ranks, res 15)
+    int bsize_in = 1;
+    if(const char* e = std::getenv("KADATH_INPUT_BSIZE")) { int b = std::atoi(e); if(b > 0) bsize_in = b; }
+    int nrow_in = numroc_(&m, &bsize_in, &prow_in, &zero_i, &nprow_in);
+    int ncol_in = numroc_(&n, &bsize_in, &pcol_in, &zero_i, &npcol_in);
+    Array<double> J_in(ncol_in, nrow_in);
+    auto t_asm = std::chrono::system_clock::now();
+    // the values stay those of the current state through the whole assembly: the import
+    // operators keep their interpolated values (Colj_context; KADATH_COLJ_CACHE=0 disables)
+    static const bool colj_cache = !(std::getenv("KADATH_COLJ_CACHE") && std::atoi(std::getenv("KADATH_COLJ_CACHE")) == 0);
+    ++Colj_context::epoch;
+    Colj_context::active = colj_cache;
+    for(int j = 1; j <= ncol_in; ++j) {
+      const int gcol = indxl2g_(&j, &bsize_in, &pcol_in, &zero_i, &npcol_in) - 1;
+      Array<double> col(do_col_J(gcol));
+      for(int i = 0; i < nrow_in; ++i) J_in.set(j - 1, i) = col(i);
+    }
+    Colj_context::active = false;
+    double dt_cols_max = elapsed_time(t_asm);
+    MPI_Allreduce(MPI_IN_PLACE, &dt_cols_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+    auto t_redist = std::chrono::system_clock::now();
+    Array<int> J_desc_in(9);
+    descinit_(J_desc_in.set_data(), &m, &n, &bsize_in, &bsize_in, &zero_i, &zero_i, &ictxt_in, &nrow_in, &info);
+    int nprow, npcol;
+    compute_grid(nproc, nprow, npcol);
+    int ictxt, prow, pcol;
+    sl_init_(&ictxt, &nprow, &npcol);
+    blacs_gridinfo_(&ictxt, &nprow, &npcol, &prow, &pcol);
+    int nrow = numroc_(&m, &bsize, &prow, &zero_i, &nprow);
+    int ncol = numroc_(&n, &bsize, &pcol, &zero_i, &npcol);
+    c.J = new Array<double>(ncol, nrow);
+    c.J_desc = new Array<int>(9);
+    descinit_(c.J_desc->set_data(), &m, &n, &bsize, &bsize, &zero_i, &zero_i, &ictxt, &nrow, &info);
+    pdgemr2d_(&m, &n, J_in.set_data(), &one_i, &one_i, J_desc_in.set_data(),
+              c.J->set_data(), &one_i, &one_i, c.J_desc->set_data(), &ictxt);
+    J_in.delete_data();
+    blacs_gridexit_(&ictxt_in);
+    const double dt_asm = elapsed_time(t_asm), dt_redist = elapsed_time(t_redist);
+    if(cached_timing && rank == 0) std::cout << "  [cached tag " << tag << "] redistribution (pdgemr2d) " << dt_redist << " s" << std::endl;
+    // ---- LU factorisation, kept
+    auto t_lu = std::chrono::system_clock::now();
+    c.ipiv = new Array<int>(nrow + bsize);
+    pdgetrf_(&m, &n, c.J->set_data(), &one_i, &one_i, c.J_desc->set_data(), c.ipiv->set_data(), &info);
+    if(info != 0) { if(rank == 0) std::cout << "do_linear_cached: pdgetrf info = " << info << " (singular)" << std::endl; MPI_Barrier(MPI_COMM_WORLD); abort(); }
+    c.n = n; c.bsize = bsize; c.nprow = nprow; c.npcol = npcol; c.prow = prow; c.pcol = pcol; c.ictxt = ictxt; c.nrow = nrow; c.ncol = ncol;
+    c.n_elements.assign(nproc, 0); c.disp.assign(nproc, 0);
+    for(int i = 0; i < nprow; ++i)
+      for(int j = 0; j < npcol; ++j)
+        c.n_elements[i * npcol + j] = (j == 0) ? numroc_(&n, &bsize, &i, &zero_i, &nprow) : 0;
+    for(int r = 0, off = 0; r < nproc; ++r) { c.disp[r] = off; off += c.n_elements[r]; }
+    c.valid = true;
+    const double dt_lu = elapsed_time(t_lu);
+    double dt_asm_max = dt_asm;   // (columns are assembled rank by rank: the slowest rank counts)
+    MPI_Allreduce(MPI_IN_PLACE, &dt_asm_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+    ++st.n_factor; st.n = n; st.t_columns += dt_cols_max; st.t_redist += dt_redist; st.t_lu += dt_lu;
+    if(rank == 0) std::cout << "  [cached tag " << tag << "] assembled and factorised n=" << n << " in " << elapsed_time(begin)
+                            << " s (Jacobian columns + redistribution " << dt_asm_max << " s, pdgetrf " << dt_lu << " s, grid "
+                            << nprow << "x" << npcol << ")" << std::endl;
+    }
+  }
+  if(factorize_only) return false;
+  // ---- right-hand side on the compute grid and back-substitution
+  auto begin_solve = std::chrono::system_clock::now();
+  Array<double> X(n);
+  if(c.block) c.block->solve(second, X);
+  else {
+  int cb = c.bsize, cprow = c.prow, cnprow = c.nprow, cictxt = c.ictxt;
+  int nrow_B = numroc_(&m, &cb, &cprow, &zero_i, &cnprow);
+  Array<double> B(nrow_B);
+  for(int i = 1; i <= nrow_B; ++i) {
+    const int grow = indxl2g_(&i, &cb, &cprow, &zero_i, &cnprow) - 1;
+    B.set(i - 1) = second(grow);
+  }
+  Array<int> B_desc(9);
+  descinit_(B_desc.set_data(), &m, &one_i, &cb, &one_i, &zero_i, &zero_i, &cictxt, &nrow_B, &info);
+  char trans = 'N';
+  int nn = c.n;
+  pdgetrs_(&trans, &nn, &one_i, c.J->set_data(), &one_i, &one_i, c.J_desc->set_data(), c.ipiv->set_data(),
+           B.set_data(), &one_i, &one_i, B_desc.set_data(), &info);
+  std::vector<double> recv(n);
+  MPI_Allgatherv(B.set_data(), c.n_elements[rank], MPI_DOUBLE, recv.data(), c.n_elements.data(), c.disp.data(), MPI_DOUBLE, MPI_COMM_WORLD);
+  for(int i = 0; i < c.nprow; ++i)
+    for(int j = 0; j < c.npcol; ++j) {
+      const int r = i * c.npcol + j;
+      for(int k = 0; k < c.n_elements[r]; ++k) {
+        int elem = k + 1, ii = i;
+        const int grow = indxl2g_(&elem, &cb, &ii, &zero_i, &cnprow) - 1;
+        X.set(grow) = recv[c.disp[r] + k];
+      }
+    }
+  }
+  // ---- keep the correction for backtracking, then apply it (as do_newton)
+  if(!c.X_last || c.X_last->get_size(0) != n) { delete c.X_last; c.X_last = new Array<double>(n); }
+  for(int i = 0; i < n; ++i) c.X_last->set(i) = X(i);
+  c.alpha = 1.;
+  apply(X);
+  ++st.n_solve; st.t_solve += elapsed_time(begin_solve);
+  if(cached_timing && rank == 0) std::cout << "  [cached tag " << tag << "] solve " << elapsed_time(begin_solve) << " s" << std::endl;
+  return false;
+}
+
+// (diagnostic, isco branch) smallest singular directions of the dense factors under a tag
+std::vector<std::vector<double>>& cached_null_vectors() { static std::vector<std::vector<double>> v; return v; }
+
+std::vector<double> System_of_eqs::cached_null_analysis(int tag, int nit) {
+  int rank, nproc;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &nproc);
+  auto it = cached_lus().find(tag);
+  if(it == cached_lus().end() || !it->second.valid || it->second.block) { if(rank == 0) std::cout << "NULL tag " << tag << ": no dense factorisation" << std::endl; return {}; }
+  Cached_lu& c = it->second;
+  const int n = c.n;
+  int zero_i = 0, one_i = 1, info = 0;
+  // x -> J^-1 x (trans 'N') or J^-T x ('T'), replicated on all ranks
+  auto solve = [&](const std::vector<double>& rhs, char trans) {
+    int cb = c.bsize, cprow = c.prow, cnprow = c.nprow, cictxt = c.ictxt, m = n;
+    int nrow_B = numroc_(&m, &cb, &cprow, &zero_i, &cnprow);
+    Array<double> B(nrow_B > 0 ? nrow_B : 1);
+    for(int i = 1; i <= nrow_B; ++i) { const int grow = indxl2g_(&i, &cb, &cprow, &zero_i, &cnprow) - 1; B.set(i - 1) = rhs[grow]; }
+    Array<int> B_desc(9);
+    descinit_(B_desc.set_data(), &m, &one_i, &cb, &one_i, &zero_i, &zero_i, &cictxt, &nrow_B, &info);
+    int nn = n; char tr = trans;
+    pdgetrs_(&tr, &nn, &one_i, c.J->set_data(), &one_i, &one_i, c.J_desc->set_data(), c.ipiv->set_data(), B.set_data(), &one_i, &one_i, B_desc.set_data(), &info);
+    std::vector<double> recv(n), X(n);
+    MPI_Allgatherv(B.set_data(), c.n_elements[rank], MPI_DOUBLE, recv.data(), c.n_elements.data(), c.disp.data(), MPI_DOUBLE, MPI_COMM_WORLD);
+    for(int i = 0; i < c.nprow; ++i)
+      for(int j = 0; j < c.npcol; ++j) {
+        const int r = i * c.npcol + j;
+        for(int k = 0; k < c.n_elements[r]; ++k) { int elem = k + 1, ii = i; X[indxl2g_(&elem, &cb, &ii, &zero_i, &cnprow) - 1] = recv[c.disp[r] + k]; }
+      }
+    return X;
+  };
+  auto norm = [](const std::vector<double>& v) { double s = 0.; for(double a : v) s += a * a; return std::sqrt(s); };
+  auto dot = [](const std::vector<double>& a, const std::vector<double>& b) { double s = 0.; for(size_t i = 0; i < a.size(); ++i) s += a[i] * b[i]; return s; };
+  // smallest singular vectors (J non-normal: plain inverse iteration converges to
+  // eigenvectors, not singular vectors): power iteration with (J^T J)^-1 for the right
+  // vector ('N': x <- J^-1 J^-T x) and with (J J^T)^-1 for the left one ('T': x <- J^-T J^-1 x);
+  // sigma = |x| / |J^-1 J^-T x|^(1/2); optionally orthogonal to v1 (second smallest)
+  auto inverse_iteration = [&](char trans, const std::vector<double>* v1, double& sigma) {
+    std::vector<double> x(n);
+    unsigned long long st = 88172645463325252ULL + (v1 ? 7 : 0) + (trans == 'T' ? 13 : 0);
+    for(int i = 0; i < n; ++i) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; x[i] = double(st % 2000001) / 1e6 - 1.; }
+    double nx = norm(x); for(double& a : x) a /= nx;
+    const char first = (trans == 'N') ? 'T' : 'N', second = (trans == 'N') ? 'N' : 'T';
+    for(int k = 0; k < nit; ++k) {
+      if(v1) { const double p = dot(x, *v1); for(int i = 0; i < n; ++i) x[i] -= p * (*v1)[i]; nx = norm(x); for(double& a : x) a /= nx; }
+      std::vector<double> y(solve(solve(x, first), second));
+      if(v1) { const double p = dot(y, *v1); for(int i = 0; i < n; ++i) y[i] -= p * (*v1)[i]; }
+      const double ny = norm(y);
+      sigma = 1. / std::sqrt(ny);
+      for(int i = 0; i < n; ++i) x[i] = y[i] / ny;
+      if(rank == 0) std::cout << "NULL tag " << tag << " " << (trans == 'N' ? "right" : "left") << (v1 ? " (2nd)" : "") << " iteration " << k + 1 << ": sigma ~ " << sigma << std::endl;
+    }
+    return x;
+  };
+  // block power iteration (subspace iteration) for the kb smallest singular triplets,
+  // KADATH_NULL_BLOCK = kb (default 2): X <- J^-1 J^-T X (right), Y <- J^-T J^-1 Y (left),
+  // Gram-Schmidt in order; sigma_i = |x_i|^(1/2) / |(J^T J)^-1 x_i|^(1/2)
+  const int kb = std::getenv("KADATH_NULL_BLOCK") ? std::max(1, std::atoi(std::getenv("KADATH_NULL_BLOCK"))) : 2;
+  auto subspace = [&](char trans, std::vector<double>& sig) {
+    std::vector<std::vector<double>> X(kb, std::vector<double>(n));
+    for(int b = 0; b < kb; ++b) {
+      unsigned long long st = 88172645463325252ULL + 7919ULL * (b + 1) + (trans == 'T' ? 13 : 0);
+      for(int i = 0; i < n; ++i) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; X[b][i] = double(st % 2000001) / 1e6 - 1.; }
+    }
+    auto orthonormalise = [&]() {
+      for(int b = 0; b < kb; ++b) {
+        for(int a = 0; a < b; ++a) { const double p = dot(X[b], X[a]); for(int i = 0; i < n; ++i) X[b][i] -= p * X[a][i]; }
+        const double nb = norm(X[b]); for(double& v : X[b]) v /= nb;
+      }
+    };
+    orthonormalise();
+    const char first = (trans == 'N') ? 'T' : 'N', second = (trans == 'N') ? 'N' : 'T';
+    sig.assign(kb, 0.);
+    for(int k = 0; k < nit; ++k) {
+      for(int b = 0; b < kb; ++b) {
+        X[b] = solve(solve(X[b], first), second);
+        sig[b] = 1. / std::sqrt(norm(X[b]));
+      }
+      orthonormalise();
+      if(rank == 0) { std::cout << "NULL tag " << tag << " " << (trans == 'N' ? "right" : "left") << " iteration " << k + 1 << ": sigma ~"; for(double v : sig) std::cout << " " << v; std::cout << std::endl; }
+    }
+    return X;
+  };
+  std::vector<double> sr, sl;
+  std::vector<std::vector<double>> XR(subspace('N', sr)), YL(subspace('T', sl));
+  std::vector<double> xr(XR[0]);
+  if(rank == 0) {
+    const int nvd = espace.nbr_unknowns_from_variable_domains();
+    for(int b = 0; b < kb; ++b) {
+      const std::vector<double>& x = XR[b];
+      std::cout << "NULL right vector " << b + 1 << " (sigma ~ " << sr[b] << "):";
+      // unknown blocks with their share of |x|^2
+      std::vector<std::pair<double, std::string>> blk;
+      int pos = 0;
+      { double s = 0.; for(int i = 0; i < nvd; ++i) s += x[i] * x[i]; blk.emplace_back(s, "surfaces"); pos += nvd; }
+      for(int i = 0; i < nvar_double; ++i) { blk.emplace_back(x[pos] * x[pos], names_var_double[i]); ++pos; }
+      for(int i = 0; i < nvar; ++i)
+        for(int dd = dom_min; dd <= dom_max; ++dd) {
+          const int cnt = espace.get_domain(dd)->nbr_unknowns(*var[i], dd);
+          double s = 0.; for(int q = 0; q < cnt; ++q) s += x[pos + q] * x[pos + q];
+          if(cnt > 0) blk.emplace_back(s, std::string(names_var[i]) + "@" + std::to_string(dd));
+          pos += cnt;
+        }
+      std::sort(blk.begin(), blk.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+      for(int q = 0; q < 8 && q < (int) blk.size(); ++q) std::cout << " " << blk[q].second << ":" << blk[q].first;
+      std::cout << std::endl;
+    }
+    for(int b = 0; b < kb; ++b) {
+      const std::vector<double>& y = YL[b];
+      std::vector<std::pair<double, std::string>> eqs;
+      int row = 0;
+      for(int i = 0; i < neq_int; ++i) {
+        std::string nm = (i < (int) eq_int_list.size()) ? std::get<0>(eq_int_list[i]) + "@" + std::to_string(std::get<1>(eq_int_list[i])) : "eq_int " + std::to_string(i);
+        eqs.emplace_back(y[row] * y[row], nm); ++row;
+      }
+      for(int i = 0; i < neq; ++i) {
+        double s = 0.;
+        for(int k = 0; k < eq[i]->get_n_cond_tot(); ++k) { s += y[row] * y[row]; ++row; }
+        std::string nm = (i < (int) eq_list.size()) ? std::get<0>(eq_list[i]) + "@" + std::to_string(std::get<1>(eq_list[i])) + " bc " + std::to_string(std::get<2>(eq_list[i])) : "eq " + std::to_string(i);
+        eqs.emplace_back(s, nm);
+      }
+      std::sort(eqs.begin(), eqs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+      std::cout << "NULL left vector " << b + 1 << " (sigma ~ " << sl[b] << "):";
+      for(int q = 0; q < 6 && q < (int) eqs.size(); ++q) std::cout << " [" << eqs[q].second << "]:" << eqs[q].first;
+      std::cout << std::endl;
+    }
+  }
+  // all right vectors, for the caller: concatenated
+  cached_null_vectors().clear();
+  for(auto& v : XR) cached_null_vectors().push_back(v);
+  return xr;
 }
 
 void split_two_d (int target, int& low, int& up) {
@@ -460,7 +943,23 @@ bool System_of_eqs::do_newton_with_linesearch(double precision, double& error, i
 
    Array<double> second(sec_member());  // rhs of J.x = F
    error = max(fabs(second));
-   if (rank == 0) cout << "Error init = " << error << endl;
+   if (rank == 0) {
+      // report the equation carrying the largest residual entry (as do_newton does)
+      int i_max = 0;
+      for (int i=1 ; i<second.get_size(0) ; i++) if (fabs(second(i)) > fabs(second(i_max))) i_max = i;
+      cout << "Error init = " << error << ",";
+      if (i_max < neq_int) {
+         if (i_max < (int) eq_int_list.size()) { auto [ eq_s, dom, bnd ] = eq_int_list[i_max]; cout << " Eq: " << eq_s << " Dom: " << dom << " Bounday: " << bnd; }
+      } else {
+         int pos = neq_int;
+         for (int i=0 ; i<neq ; i++) {
+            const int nc = eq[i]->get_n_cond_tot();
+            if (i_max < pos + nc) { if (i < (int) eq_list.size()) { auto [ eq_s, dom, bnd ] = eq_list[i]; cout << " Eq: " << eq_s << " Dom: " << dom << " Bounday: " << bnd; } break; }
+            pos += nc;
+         }
+      }
+      cout << endl;
+   }
    if (error < precision) res = true;
    else
    {
@@ -565,6 +1064,7 @@ bool System_of_eqs::do_newton_seq(double precision, double &error)
    xx_to_vars(xx, conte);
    for (int i(0) ; i < nvar_double ; i++) *var_double[i] = old_var_double[i] - (*var_double[i]);
    for (int i(0) ; i < nvar ; i++) *var[i] = *old_fields[i] - (*var[i]);
+   zero_dropped_nyquist_vars() ;
    delete [] old_var_double;
    for (int i(0) ; i<nvar ; i++) delete old_fields[i];
    delete [] old_fields;
@@ -670,6 +1170,7 @@ void System_of_eqs::update_fields(double lambda, vector<double> const& old_var_d
    MPI_Comm_rank (MPI_COMM_WORLD, &rank);
    if (nvar_double > 0) for (int i(0) ; i < nvar_double ; ++i) *var_double[i] = old_var_double[i] - lambda*p_var_double[i];
    for (int i(0) ; i < nvar ; ++i) *var[i] = old_var_fields[i] - lambda*p_var_fields[i];
+   zero_dropped_nyquist_vars() ;
 }
 
 void System_of_eqs::compute_old_and_var(Array<double> const& xx, vector<double>& old_var_double, vector<Tensor>& old_var_fields, vector<double>& p_var_double, vector<Tensor>& p_var_fields)
@@ -754,4 +1255,3 @@ void System_of_eqs::compute_p(Array<double>& xx, Array<double> const& second, in
    blacs_gridexit_(&ictxt_in);
 }
 }
-

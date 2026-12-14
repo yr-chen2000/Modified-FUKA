@@ -86,6 +86,24 @@ class System_of_eqs {
 
 	// Definitions (liste of operators I guess)
 	int ndef ; ///< Number of definitions.
+	bool dist_index_ready = false ; ///< \c sec_member_distributed : work shares computed
+	bool dist_possible = true ; ///< \c sec_member_distributed : false if dependencies cannot be listed
+	std::vector<char> dist_def_needed ; ///< definitions computed by this rank
+	std::vector<char> dist_eq_mine ; ///< equations applied by this rank
+	std::vector<char> dist_eqint_mine ; ///< integral equations evaluated by this rank
+	std::vector<int> dist_ncond ; ///< numbers of conditions of all equations (summed over the ranks)
+	void build_dist_index () ; ///< Shares the equations out among the ranks.
+	bool def_const_ready = false ; ///< \c def_const computed
+	std::vector<char> def_const ; ///< definitions depending on constants only (fixed domains, flat or no metric)
+	void build_def_const () ; ///< Finds the definitions that no unknown enters (see \c do_col_J).
+	public:
+	/// KADATH_DROP_COS_EVEN_NYQUIST: zero the dropped highest cos-even theta coefficients of tt
+	void zero_dropped_nyquist (Tensor& tt, int only_dom = -1) const ;
+	/// ... of all unknown fields (after every update that moved the adapted domains)
+	void zero_dropped_nyquist_vars () ;
+	/// (diagnostic) the nit smallest singular triplets of the Jacobian factorised under tag (dense factors)
+	std::vector<double> cached_null_analysis (int tag, int nit) ;
+	private:
 	Ope_def** def ; ///< Pointers on the definition (i.e. on the \c Ope_def that is needed to compute the result).
 	char** names_def ; ///< Names of the definitions.
 
@@ -174,6 +192,8 @@ class System_of_eqs {
 	* Returns the number of conditions.
 	*/
 	int get_nbr_conditions() const {return nbr_conditions ;} ;
+	const std::vector<std::tuple<std::string, int, int>>& get_eq_list() const {return eq_list ;} ; ///< Names of the equations.
+	const std::vector<std::tuple<std::string, int, int>>& get_eq_int_list() const {return eq_int_list ;} ; ///< Names of the integral equations.
 	/**
 	* Returns the number of unknowns.
 	*/
@@ -532,6 +552,16 @@ class System_of_eqs {
 	* @param pused : pointer on the indexes of the components to be considered. Not used of nused = -1 .
 	*/
 	void add_eq_bc (int dom, int bb, const char* eq, int n_cmp = -1, Array<int>** p_cmp=0x0) ;
+	/// add_eq_bc on an adapted shell with the phi modes m > mcut of the condition left out (with KADATH_SURF_MCUT: the surface unknowns likewise)
+	void add_eq_bc_mcut (int dom, int bb, const char* eq, int mcut) ;
+	/**
+	* Boundary condition dealiased in the angular modes: \c eq is imposed on the theta coefficients
+	* j < ntheta - tcut and the phi modes m <= mcut; the rows above constrain the raw angular
+	* coefficients of the linear expression \c lin instead (without Galerkin partner terms).
+	* Selection is applied after Galerkin projection. This does not eliminate aliasing of nonlinear
+	* products evaluated on the original collocation grid.
+	*/
+	void add_eq_bc_cut (int dom, int bb, const char* eq, const char* lin, int tcut, int mcut) ;
 
 	/**
 	* Addition of an equation describing a boundary condition.
@@ -838,6 +868,18 @@ class System_of_eqs {
 	*/
 	Array<double> sec_member() ;
 	/**
+	* As \c sec_member, with the equations shared out among the MPI ranks (grouped
+	* by domain, balanced by the number of definitions they need): every rank
+	* computes only its equations and the definitions they depend on, and the
+	* rows are summed over the ranks (identical result on every rank). Requires
+	* a previous full \c sec_member (the numbers of conditions); falls back to it
+	* on one rank, with global definitions or when a leaf reports unknown
+	* dependencies (null target). The definitions of the other ranks' domains
+	* are left stale: do a full \c sec_member before anything that reads them
+	* (Jacobian assembly, \c give_val_def).
+	*/
+	Array<double> sec_member_distributed() ;
+	/**
 	* Sets the values the variation of the fields.
 	* @param vder : values of all the variations (essentially the coefficients of all the variations of the unknowns).
 	*/
@@ -888,6 +930,31 @@ class System_of_eqs {
 	* @return true if the required precision is achieved, false otherwise.
 	*/
 	bool do_newton_with_linesearch (double precision, double& error, int ntrymax = 10, double stepmax = 1.0);
+	/// Cached dense-LU solve (parallel only): keeps the factorised Jacobian under `tag`; see src_par/do_newton.cpp.
+	/// rebuild_above > 0: also rebuild when the residual at the call is above it.
+	bool do_linear_cached (double precision, double& error, int tag, bool rebuild, double rebuild_above = -1.);
+	/// Rebuilds the cached Jacobian for diagnostics without changing any unknown.
+	void rebuild_cached_lu (int tag, double& error);
+	/// Frees the factors stored by do_linear_cached under `tag`.
+	static void release_cached_lu (int tag);
+	/// Forgets the last chord step kept by do_linear_cached under `tag` (call
+	/// after the unknowns were changed outside the chord iteration, so that its
+	/// automatic backtracking never undoes a stale step).
+	static void reset_cached_step (int tag);
+	/// Cumulative cost of do_linear_cached under a tag (kept across release_cached_lu):
+	/// wall times in s on the calling rank, the Jacobian columns as their slowest rank.
+	struct Cached_lu_stats {
+	  int n = 0;             ///< number of unknowns at the last factorisation
+	  int n_factor = 0;      ///< assemblies + factorisations
+	  int n_solve = 0;       ///< back-substitutions (corrections applied)
+	  int n_resid = 0;       ///< residual evaluations
+	  double t_resid = 0.;   ///< residual evaluations
+	  double t_columns = 0.; ///< Jacobian columns (max over the ranks)
+	  double t_redist = 0.;  ///< redistribution onto the 2-d grid (pdgemr2d)
+	  double t_lu = 0.;      ///< pdgetrf
+	  double t_solve = 0.;   ///< pdgetrs, gathering and applying the correction
+	};
+	static const Cached_lu_stats& cached_lu_stats (int tag);
 
 
 	// Parts for implementing gmres
@@ -895,6 +962,7 @@ class System_of_eqs {
 	void update_gmres (const Array<double>&) ;
 
 	private:
+	bool do_linear_cached_impl (double precision, double& error, int tag, bool rebuild, double rebuild_above, bool factorize_only);
 	/**
 	* Tests the value of the number of unknowns.
 	* Used by do_newton_with_linesearch ; only implemented in parallel version.
@@ -1027,6 +1095,12 @@ class Equation : public MemoryMappable {
 	* @return the total number of discretized conditions.
 	*/
 	   int get_n_cond_tot() const {return n_cond_tot;} ;
+	   int get_n_ope() const {return n_ope;} ; ///< Number of terms (result slots used by \c apply).
+	   int get_ndom_eq() const {return ndom;} ; ///< Number of the domain of the equation.
+	   /// Appends the \c Term_eq referenced by the terms of the equation (see \c Ope_eq::collect_targets).
+	   void collect_targets (std::vector<const Term_eq*>& out) const {
+		for (int i=0 ; i<n_ope ; i++) if (parts[i]!=0x0) parts[i]->collect_targets(out) ;
+	   }
 
 	/**
 	* Computes the terms involved in computing the residual of the equations.
@@ -1183,6 +1257,7 @@ class Eq_bc : public Equation {
 
 	public:
 		int bound ; ///< The boundary
+		int mcut = -1 ; ///< > -1 (adapted shells): the condition is imposed on the phi modes m <= mcut only
 	/**
 	* Constructor
 	* @param dom : Pointer on the \d Domain
@@ -1194,6 +1269,29 @@ class Eq_bc : public Equation {
 	*/
 		Eq_bc(const Domain* dom, int nd, int bb, Ope_eq* ope, int n_cmp = -1, Array<int>** p_cmp=0x0) ;
 		virtual ~Eq_bc() ; ///< Destructor.
+
+		virtual void export_val(int&, Term_eq**, Array<double>&, int&) const ;
+		virtual void export_der(int&, Term_eq**, Array<double>&, int&) const ;
+		virtual Array<int> do_nbr_conditions (const Tensor& tt) const ;
+		virtual bool take_into_account (int) const ;
+} ;
+
+/**
+ * Boundary condition with the angular modes above a cut carrying a second, linear condition
+ * (see \c System_of_eqs::add_eq_bc_cut).
+ * \ingroup systems
+ */
+class Eq_bc_cut : public Equation {
+
+	public:
+		int bound ; ///< The boundary
+		int tcut ; ///< Number of top theta coefficients replaced by the linear condition
+		int mcut ; ///< Phi modes m > mcut replaced by the linear condition (-1: none)
+
+		Eq_bc_cut(const Domain* dom, int nd, int bb, Ope_eq* ope, Ope_eq* lin, int tcut, int mcut) ;
+		virtual ~Eq_bc_cut() ;
+		Array<double> rows (const Tensor& t) const ; ///< the rows of one condition in a fresh array
+		void merge (const Tensor& full, const Tensor& lin, const Tensor& layout, Array<double>& sec, int& pos) const ; ///< full rows, the modes above the cut from lin
 
 		virtual void export_val(int&, Term_eq**, Array<double>&, int&) const ;
 		virtual void export_der(int&, Term_eq**, Array<double>&, int&) const ;
@@ -1366,6 +1464,10 @@ class Eq_int : public MemoryMappable {
 	   ~Eq_int() ; ///< Destructor
 
 	   double get_val() const ; ///< Return the value of the equation.
+	   /// Appends the \c Term_eq referenced by the terms of the equation.
+	   void collect_targets (std::vector<const Term_eq*>& out) const {
+		for (int i=0 ; i<n_ope ; i++) if (parts[i]!=0x0) parts[i]->collect_targets(out) ;
+	   }
 	   double get_der() const ; ///< Return the variation of the equation.
 	/**
 	* Sets one of the \c Ope_eq needed by the equation.

@@ -33,6 +33,13 @@ namespace Margherita {
 template class Cold_Table_t<0>;
 using Cold_Table = Cold_Table_t<0>;
 
+// Tabulated quark-matter EOS: same table machinery as Cold_Table,
+// but no delta = p/rho surface regularization (like Cold_MITBag).
+struct Cold_Table_QS : public Cold_Table_t<0> {
+  static constexpr bool use_delta_regularization = false;
+};
+
+
 }
 }
 #endif

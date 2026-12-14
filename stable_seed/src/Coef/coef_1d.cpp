@@ -28,6 +28,7 @@
 #include <tuple>
 #include "memory.hpp"
 
+#include "sin_tables.hpp"
 namespace Kadath {
 // fftw3 computes optimal algorithm once
 // then we store it both in a map for later use
@@ -67,7 +68,7 @@ void coef_1d_cheb (Array<double>& tab) {
 
 	for (int i=1 ; i<(nr-1)/2 ; i++) {
 	     double fp = 0.5*(tab(i)+tab(nr-1-i)) ;
-	     double fms = 0.5*(tab(i)-tab(nr-1-i))*sin(M_PI*i/(nr-1)) ;
+	     double fms = 0.5*(tab(i)-tab(nr-1-i))*sin_tab(0, nr)[i] ;
 	     tab_auxi[i] = fp + fms ;
 	     tab_auxi[nr-1-i] = fp-fms ;
 	     }
@@ -111,7 +112,7 @@ void coef_1d_cheb_even (Array<double>& tab) {
 
 	for (int i=1 ; i<(nr-1)/2 ; i++) {
 	     double fp = 0.5*(tab(i)+tab(nr-1-i)) ;
-	     double fms = 0.5*(-tab(i)+tab(nr-1-i))*sin(M_PI*i/(nr-1)) ;
+	     double fms = 0.5*(-tab(i)+tab(nr-1-i))*sin_tab(0, nr)[i] ;
 	     tab_auxi[i] = fp + fms ;
 	     tab_auxi[nr-1-i] = fp-fms ;
 	     }
@@ -150,7 +151,7 @@ void coef_1d_cheb_odd (Array<double>& tab) {
   double* cf = coef_mem::get_mem(0,nr);
 
 	for (int i=0 ; i<nr ; i++)
-	    cf[i] = tab(i) * sin(M_PI/2.*i/(nr-1)) ;
+	    cf[i] = tab(i) * sin_tab(1, nr)[i] ;
 
 	double fmoins0 = - 0.5 * ( cf[0] - cf[nr-1] );
 
@@ -160,7 +161,7 @@ void coef_1d_cheb_odd (Array<double>& tab) {
 
 	for (int i=1 ; i<(nr-1)/2 ; i++) {
 	     double fp = 0.5*(cf[i]+cf[nr-1-i]) ;
-	     double fms = 0.5*(-cf[i]+cf[nr-1-i])*sin(M_PI*i/(nr-1)) ;
+	     double fms = 0.5*(-cf[i]+cf[nr-1-i])*sin_tab(0, nr)[i] ;
 	     tab_auxi[i] = fp + fms ;
 	     tab_auxi[nr-1-i] = fp-fms ;
 	     }
@@ -304,7 +305,7 @@ void coef_1d_cos (Array<double>& tab) {
 
 	for (int i = 1; i < (nbr-1)/2 ; i++ ) {
 		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) ;
-		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) ) * sin(M_PI*i/(nbr-1)) ;
+		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) ) * sin_tab(0, nbr)[i] ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
     	    }
@@ -345,7 +346,7 @@ void coef_1d_sin (Array<double>& tab) {
 	fftw_plan p = fftw_data.plan;
 
 	for (int i = 1; i < (nbr-1)/2 ; i++ ) {
-		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) * sin(M_PI*i/(nbr-1)) ;
+		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) * sin_tab(0, nbr)[i] ;
 		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) )  ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
@@ -379,7 +380,7 @@ void coef_1d_cos_even (Array<double>& tab) {
 
 	for (int i = 1; i < (nbr-1)/2 ; i++ ) {
 		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) ;
-		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) ) * sin(M_PI*i/(nbr-1)) ;
+		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) ) * sin_tab(0, nbr)[i] ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
     	    }
@@ -420,7 +421,7 @@ void coef_1d_cos_odd (Array<double>& tab) {
   double* cf = coef_mem::get_mem(0,nbr);
 
 	for (int i=0 ; i<nbr-1 ; i++)
-	    cf[i] = tab(i)*sin(M_PI*(nbr-1-i)/2./(nbr-1)) ;
+	    cf[i] = tab(i)*sin_tab(2, nbr)[nbr-1-i] ;
 	cf[nbr-1] = 0 ;
 	double fmoins0 = 0.5 * (cf[0] - cf[nbr-1] );
 
@@ -430,7 +431,7 @@ void coef_1d_cos_odd (Array<double>& tab) {
 
 	  for (int i = 1; i < (nbr-1)/2 ; i++ ) {
 		double fp = 0.5 * ( cf[i] + cf[nbr-1-i] ) ;
-		double fms = 0.5 * ( cf[i] - cf[nbr-1-i] ) * sin(M_PI*i/(nbr-1)) ;
+		double fms = 0.5 * ( cf[i] - cf[nbr-1-i] ) * sin_tab(0, nbr)[i] ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
     	    }
@@ -480,7 +481,7 @@ void coef_1d_sin_even (Array<double>& tab) {
 	fftw_plan p = fftw_data.plan;
 
 	for (int i = 1; i < (nbr-1)/2 ; i++ ) {
-		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) * sin(M_PI*i/(nbr-1));
+		double fp = 0.5 * ( tab(i) + tab(nbr-1-i) ) * sin_tab(0, nbr)[i];
 		double fms = 0.5 * ( tab(i) - tab(nbr-1-i) )  ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
@@ -510,7 +511,7 @@ void coef_1d_sin_odd (Array<double>& tab) {
   double* cf = coef_mem::get_mem(0,nbr);
 	cf[0] = 0 ;
 	for (int i=1 ; i<nbr ; i++)
-	    cf[i] = tab(i)*sin(M_PI*i/2./(nbr-1)) ;
+	    cf[i] = tab(i)*sin_tab(2, nbr)[i] ;
 	double fmoins0 = 0.5 * (cf[0] - cf[nbr-1] );
 
   auto & fftw_data = coef_1d_fftw(nbr-1);
@@ -519,7 +520,7 @@ void coef_1d_sin_odd (Array<double>& tab) {
 
 	  for (int i = 1; i < (nbr-1)/2 ; i++ ) {
 		double fp = 0.5 * ( cf[i] + cf[nbr-1-i] ) ;
-		double fms = 0.5 * ( cf[i] - cf[nbr-1-i] ) * sin(M_PI*i/(nbr-1)) ;
+		double fms = 0.5 * ( cf[i] - cf[nbr-1-i] ) * sin_tab(0, nbr)[i] ;
 		tab_auxi[i] = fp + fms ;
 		tab_auxi[nbr-1-i] = fp - fms ;
     	    }

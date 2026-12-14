@@ -57,25 +57,6 @@ Domain::Domain (const Domain& so) : num_dom (so.num_dom), ndim(so.ndim), nbr_poi
 	radius = (so.radius==0x0) ? 0x0 : new Val_domain(*so.radius) ;
 }
 
-// Constructor by copy to new, identical Space
-Domain::Domain (const Domain& so, bool import) : num_dom (so.num_dom), ndim(so.ndim), nbr_points(so.nbr_points), nbr_coefs(so.nbr_coefs),
-		type_base(so.type_base)  {
-	const Domain& so_copy = *this;
-
-	coloc = new Array<double>* [ndim] ;
-	for (int i=0 ; i<ndim ; i++)
-		coloc[i] = (so.coloc[i] == 0x0) ? 0x0 : new Array<double>(*so.coloc[i]) ;
-	absol = new Val_domain* [ndim] ;
-	for (int i=0 ; i<ndim ; i++)
-		absol[i] = (so.absol[i]==0x0) ? 0x0 : new Val_domain (&so_copy, *so.absol[i]) ;
-	cart = new Val_domain* [ndim] ;
-	for (int i=0 ; i<ndim ; i++)
-		cart[i] = (so.cart[i]==0x0) ? 0x0 : new Val_domain (&so_copy, *so.cart[i]) ;
-	cart_surr = new Val_domain* [ndim] ;
-	for (int i=0 ; i<ndim ; i++)
-		cart_surr[i] = (so.cart_surr[i]==0x0) ? 0x0 : new Val_domain (&so_copy, *so.cart_surr[i]) ;
-	radius = (so.radius==0x0) ? 0x0 : new Val_domain(&so_copy, *so.radius) ;
-}
 
 Domain::Domain (int num, FILE* fd) : num_dom(num), nbr_points(fd), nbr_coefs(fd) {
 	fread_be (&ndim, sizeof(int), 1, fd) ;
@@ -1027,6 +1008,50 @@ Term_eq Domain::integ_volume_term_eq (const Term_eq& target) const {
 	}
 }
 
+// Same pattern as integ_volume_term_eq, with the meridional-plane measure
+// r dr dtheta. As there, the domain-shape variation of the integral is not
+// propagated to the der part (quasi-Newton approximation; the residual is
+// exact).
+Term_eq Domain::integ_plane_term_eq (const Term_eq& target) const {
+
+	int dom = target.get_dom() ;
+
+	// Check it is a tensor
+	if (target.type_data != TERM_T) {
+		cerr << "Ope_int_plane only defined with respect for a tensor" << endl ;
+		abort() ;
+	}
+
+	if (target.val_t->get_n_comp() != 1) {
+		cerr << "Ope_int_plane only defined with respect to a scalar" << endl ;
+		abort() ;
+	}
+
+	// The value
+	Array<int> ind (target.val_t->indices(0)) ;
+	Val_domain value ((*target.val_t)(ind)(dom)) ;
+	double resval ;
+	if (value.check_if_zero())
+		resval= 0. ;
+	else
+		resval = value.get_domain()->integ_plane(value) ;
+
+	if (target.der_t!=0x0) {
+		Val_domain value_der ((*target.der_t)(ind)(dom)) ;
+		double resder ;
+		if (value_der.check_if_zero())
+			resder = 0. ;
+		else
+			resder = value_der.get_domain()->integ_plane(value_der) ;
+		Term_eq res (dom, resval, resder) ;
+		return res ;
+	}
+	else {
+		Term_eq res (dom, resval) ;
+		return res ;
+	}
+}
+
 // List of all the functions that must be implemented for the concerned types of domain
 bool Domain::is_in(const Point&, double) const {
 	cerr << "is_in not implemented for" << endl ;
@@ -1837,6 +1862,12 @@ Tensor Domain::import (int, int, int, const Array<int>&, Tensor**) const {
 
 void Domain::update_term_eq (Term_eq* so) const {
    so->set_der_zero() ;
+}
+
+double Domain::integ_plane (const Val_domain&) const {
+  cerr << "Integ plane not implemented for " << endl ;
+  cerr << *this << endl ;
+  abort() ;
 }
 
 double Domain::integ_volume (const Val_domain&) const {

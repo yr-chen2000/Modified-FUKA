@@ -114,7 +114,30 @@ Tensor Domain_compact::import (int numdom, int bound, int n_ope, const Array<int
     
     // Assert a std_base :
     res.set_basis(numdom) = CARTESIAN_BASIS ; // Output in cartesian basis
-    res.std_base() ;
+    // Standard base; a scalar that carries the antisymmetric standard base in
+    // the source domain (e.g. the z component of a Cartesian vector solved
+    // component-wise) keeps it, otherwise the matching would mix bases.
+    bool anti = false ;
+    if (res.get_valence()==0 && n_ope>0) {
+        // the source tensor spans the whole space (values and, in a Jacobian
+        // column, derivatives that vanish elsewhere): the first domain with a
+        // defined base decides, starting with the importing domain itself
+        const Scalar& src = *parts[0]->cmp[0] ;
+        Scalar sym (res.get_space()) ;
+        sym.std_base() ;
+        const int nd = res.get_space().get_nbr_domains() ;
+        for (int k=-1 ; k<nd ; k++) {
+            const int d = (k<0) ? numdom : k ;
+            if (src(d).get_base().is_def()) {
+                anti = !(src(d).get_base()==sym(d).get_base()) ;
+                break ;
+            }
+        }
+    }
+    if (anti)
+        res.set().std_anti_base() ;
+    else
+        res.std_base() ;
   
   return res ;
 }}

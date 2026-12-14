@@ -1,0 +1,95 @@
+binary
+{
+    com -10.02282617844353
+    comy -0.18339725227403406
+    distance 40
+    ecc_omega 0.0077582935214941823
+    global_omega 0.0077033751085119808
+    outer_shells 0
+    q 0.33333333333333337
+    qpig 12.566370614359172
+    res 15
+    rext 80
+    ns1
+    {
+        chi 0
+        decay_limit 20
+        dim 3
+        fixed_omega 0
+        fixed_r 5.7867740534251846
+        hc 1.2466577814563755
+        madm 1.3500000000000001
+        mb 1.4843744623695192
+        n_inner_shells 0
+        nc 0.001322618535189751
+        nshells 0
+        omega 0
+        ql_madm 1.3156416967343225
+        qpig 12.566370614359172
+        res 11
+        rin 2.8999897677013973
+        rmid 5.7867740534251846
+        rout 10.743720769812185
+        eosfile SFHosekig.lorene
+        eostype Cold_Table
+        h_cut 0.99859993082911125
+        interpolation_pts 2000
+    }
+    bh2
+    {
+        chi 0
+        decay_limit 20
+        dim 3
+        fixed_lapse 0.43493600011644012
+        fixed_r 3.3579249161959615
+        mch 4.0499999999999998
+        mirr 4.0499999999999998
+        nshells 0
+        omega 0.0071889721799940015
+        qpig 12.566370614359172
+        res 11
+        rin 1.6848740238760798
+        rmid 3.3697480477521595
+        rout 10.743720769812185
+        velx 0
+        vely 0
+    }
+}
+fields
+{
+    conf on
+    lapse on
+    logh on
+    phi on
+    shift on
+}
+stages
+{
+    ecc_red off
+    total off
+    total_bc on
+}
+sequence_controls
+{
+    centralized_cos on
+    checkpoint off
+    co_use_shells off
+    corot_binary off
+    delete_shift off
+    fixed_bin_omega off
+    fixed_lapse off
+    fixed_mb off
+    initial_regrid off
+    resolve off
+    sequences off
+    update_initial off
+    use_boosted_co on
+    use_fixed_r off
+    use_pn off
+}
+sequence_settings
+{
+    initial_resolution 9
+    solver_max_iterations 100
+    solver_precision 1e-08
+}

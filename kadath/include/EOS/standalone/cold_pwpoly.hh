@@ -33,6 +33,9 @@ class Cold_PWPoly {
  public:
   typedef std::bitset<2> error_t;
 
+  // Hadronic EOS requires delta = p/rho regularization at the stellar surface
+  static constexpr bool use_delta_regularization = true;
+
   static inline error_t rho_range();
 
  private:
@@ -61,7 +64,7 @@ class Cold_PWPoly {
   static inline double gamma_cold_eps_tab__rho(double &eps_tabL, double &rho,
                                                error_t &error);
 
-  static constexpr int max_num_pieces = 15;
+  static constexpr int max_num_pieces = 8;
 
   static std::array<double, max_num_pieces> k_tab;
   static std::array<double, max_num_pieces> gamma_tab;

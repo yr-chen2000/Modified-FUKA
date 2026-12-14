@@ -31,6 +31,7 @@
 
 
 namespace Kadath {
+namespace tbhns_native { template<class> class FullDomain; }
 /**
 * Class for bispherical coordinates with a symmetry with respect to the plane \f$ z=0 \f$.
 * This class implements a domain where \f$ \chi \f$ and \f$ \eta \f$ are bounded on a rectange (see below).
@@ -62,6 +63,7 @@ namespace Kadath {
 * \ingroup domain
 */
 class Domain_bispheric_rect : public Domain {
+  template<class> friend class tbhns_native::FullDomain;
 
  private:
   double aa ; ///< Distance scale \f$ a \f$. 
@@ -173,7 +175,6 @@ class Domain_bispheric_rect : public Domain {
 
   Domain_bispheric_rect (int nd, int ttype, double aa, double rext, double eta_minus, double eta_plus, double chi_min, const Dim_array& nbr) ;
   Domain_bispheric_rect (const Domain_bispheric_rect& so) ; ///< Copy constructor.
-  Domain_bispheric_rect (const Space& sp, const Domain_bispheric_rect& so) ;
 /**
   * Constructor from a file
   * @param num : number of the domain (used by the \c Space).
@@ -458,6 +459,7 @@ public:
 * \ingroup domain
 */
 class Domain_bispheric_chi_first : public Domain {
+  template<class> friend class tbhns_native::FullDomain;
 
  private:
   double aa ; ///< Distance scale \f$ a \f$.
@@ -595,7 +597,6 @@ class Domain_bispheric_chi_first : public Domain {
   Domain_bispheric_chi_first (int num, int ttype, double aa, double etalim,
 				double rr, double chi_max, const Dim_array& nbr) ;
   Domain_bispheric_chi_first (const Domain_bispheric_chi_first& so) ; ///< Constructor by copy.
-  Domain_bispheric_chi_first (const Space& sp, const Domain_bispheric_chi_first& so) ; ///< Constructor by copy.
 /**
   * Constructor from a file
   * @param num : number of the domain (used by the \c Space).
@@ -877,6 +878,7 @@ public:
 * \ingroup domain
 */
 class Domain_bispheric_eta_first : public Domain {
+  template<class> friend class tbhns_native::FullDomain;
 
  private:
   double aa ; ///< Distance scale \f$ a \f$.
@@ -1006,7 +1008,6 @@ class Domain_bispheric_eta_first : public Domain {
   */
   Domain_bispheric_eta_first (int num, int ttype, double aa, double rr, double eta_min, double eta_max, const Dim_array& nbr) ;
   Domain_bispheric_eta_first (const Domain_bispheric_eta_first& so) ; ///< Copy constructor.
-  Domain_bispheric_eta_first (const Space& sp, const Domain_bispheric_eta_first& so) ; ///< Copy constructor.
 /**
   * Constructor from a file
   * @param num : number of the domain (used by the \c Space).

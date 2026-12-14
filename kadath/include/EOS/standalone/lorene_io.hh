@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -41,23 +42,31 @@ static std::array<std::vector<double>, 3> Lorene_Table(const std::string &filena
 
   std::ifstream file(filename);
   if (!file.is_open()) {
-    std::string msg = "failed to open " + filename;
-    throw std::runtime_error(msg.c_str());
+    std::cerr << "failed to open " << filename << '\n';
+    std::_Exit(EXIT_FAILURE);
   }
+  // std::cout << std::setiosflags(std::ios::scientific) <<
+  // std::setprecision(16);
 
   // Create vectors
   std::array<std::vector<double>, 3> vectors;
 
-  // Skip lines
-  constexpr double skip_lines = 9; //8;
+  // Header: 5 comment lines, the number of points, then 3 more comment lines.
+  constexpr int skip_lines = 9; //8;
   std::string line;
   for (int i = 0; i < skip_lines; i++) {
     std::getline(file, line);
   }
 
+  // One record per line: index, n_B [fm^-3], e/c^2 [g/cm^3], p [dyn/cm^2].
+  // Trailing columns (Ye, cs, dP/drho, ...) differ between tables and are
+  // ignored. Parse out of the line rather than out of the stream: mixing
+  // getline() with file >> ... consumed the first record without ever parsing
+  // it, and read one record past the end.
   while (std::getline(file, line)) {
     double n, e, p, dummy;
-    file >> dummy >> n >> e >> p;
+    std::istringstream record(line);
+    if (!(record >> dummy >> n >> e >> p)) continue;  // blank or comment line
 
     double rho = n * RHOGF * mnuc_cgs * cm3_to_fm3;
     double eps = e / n / mnuc_cgs / cm3_to_fm3 - 1.;
@@ -70,10 +79,11 @@ static std::array<std::vector<double>, 3> Lorene_Table(const std::string &filena
       vectors[2].push_back(press);
     }
   }
-  // Last entry is eof duplication, so remove
-  vectors[0].pop_back();
-  vectors[1].pop_back();
-  vectors[2].pop_back();
+
+  if (vectors[0].empty()) {
+    std::cerr << "no usable records in " << filename << '\n';
+    std::_Exit(EXIT_FAILURE);
+  }
 
   assert(vectors[0].size() == vectors[1].size());
   assert(vectors[0].size() == vectors[2].size());
@@ -81,7 +91,7 @@ static std::array<std::vector<double>, 3> Lorene_Table(const std::string &filena
   return vectors;
 }
 
-__attribute__((unused)) static std::array<std::vector<double>, 4> ID_Table(
+static std::array<std::vector<double>, 4> ID_Table(
     const std::string &filename) {
   using namespace Margherita_constants;
 
@@ -93,25 +103,22 @@ __attribute__((unused)) static std::array<std::vector<double>, 4> ID_Table(
   std::array<std::vector<double>, 4> vectors;
 
   // Skip lines
-  constexpr double skip_lines = 8;
+  constexpr int skip_lines = 8;
   std::string line;
   for (int i = 0; i < skip_lines; i++) {
     std::getline(file, line);
   }
 
+  // Same per-line parse as Lorene_Table above.
   while (std::getline(file, line)) {
     double ye, T, s, csnd2, dummy;
-    file >> dummy >> ye >> T >> s >> csnd2;
+    std::istringstream record(line);
+    if (!(record >> dummy >> ye >> T >> s >> csnd2)) continue;
     vectors[0].push_back(ye);
     vectors[1].push_back(T);
     vectors[2].push_back(s);
     vectors[3].push_back(csnd2);
   }
-  // Last entry is eof duplication, so remove
-  vectors[0].pop_back();
-  vectors[1].pop_back();
-  vectors[2].pop_back();
-  vectors[3].pop_back();
 
   assert(vectors[0].size() == vectors[1].size());
   assert(vectors[0].size() == vectors[2].size());
@@ -140,8 +147,8 @@ static void write_table(std::ostream &file) {
   file << "#" << std::endl;
 
   file << std::setiosflags(std::ios::scientific) << std::setprecision(16);
-*/
-  /*
+
+
    auto rhoL = exp(Hot_Slice::lintp[0]);
    typename Hot_Slice::error_t error;
    auto interp = Hot_Slice::get_extra_quantities(rhoL,error);

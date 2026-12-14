@@ -36,12 +36,12 @@ int Domain_shell_outer_adapted::nbr_conditions_val_domain_boundary (const Val_do
 		// True coef in phi ?
 		if ((k==1) || (k==nbr_coefs(2)-1))
 			indic = false ;
+		{ const int mm = (k%2==0) ? k/2 : (k-1)/2 ; if ((bc_mcut>=0) && (mm>bc_mcut)) indic = false ; }
 		// Get base in theta :
 		int baset = (*so.get_base().bases_1d[1])(k) ;
-		if (is_null_theta_mode (baset, k/2, j, nbr_coefs(1)))
-			indic = false ;
 		switch (baset) {
 					case COS_EVEN:
+						if (drop_cos_even_nyquist() && (j>=nbr_coefs(1)-drop_cos_even_nyquist_n())) indic = false ;
 						if ((j==0) && (k>=kmin))
 							indic = false ;
 						break ;
