@@ -1,3 +1,18 @@
+# Modified-FUKA · 官方与倾斜 BHNS 初值代码对照
+
+[中文逐文件修改说明（PDF）](docs/FUKA-test_tilted-review-zh.pdf) · [逐行比较（目录已对齐）](https://github.com/yr-chen2000/Modified-FUKA/compare/fuka-layout...test-tilted) · [完整目录比较](https://github.com/yr-chen2000/Modified-FUKA/compare/fuka-standard...test-tilted)
+
+| 分支 | 内容 |
+| --- | --- |
+| [fuka-standard](https://github.com/yr-chen2000/Modified-FUKA/tree/fuka-standard) | FUKA-ID/fuka 官方提交 928df51，含原始 Git 历史 |
+| [test-tilted](https://github.com/yr-chen2000/Modified-FUKA/tree/test-tilted) | Sakura 的 test_tilted 源码、EOS、分发示例和验证脚本 |
+| [fuka-layout](https://github.com/yr-chen2000/Modified-FUKA/tree/fuka-layout) | 供审阅的中间版本，把能定位的官方文件映射到两套库的实际位置 |
+| main | 修改版源码、此导航和中文 PDF |
+
+PDF 按物理方程、计算域及边界、谱基、其他实现列出改动。原项目 README 引用的历史作业日志、研究笔记和构建产物保存在 Sakura。
+
+---
+
 # test_tilted · 从孤立体开始的全空间倾斜 BHNS 初值
 
 ## 用一个双星配置从头运行
