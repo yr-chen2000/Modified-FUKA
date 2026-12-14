@@ -1,1 +1,0 @@
-../../BNS/src/reader.cpp
